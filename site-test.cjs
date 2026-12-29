@@ -8,7 +8,7 @@ const path = require('node:path');
 async function test(browser) {
   const errors = [];
   const page = await browser.newPage({reducedMotion: 'reduce'});
-  page.on('pageerror', e => errors.push(e.message));
+  page.on('pageerror', e => { console.error(e.message); errors.push(e.message); });
   const open = () => page.goto(pathToFileURL(path.resolve(__dirname, 'index.html')).href);
   const visible = async i => {
     await page.waitForFunction(n => parseInt(document.getElementById('page').textContent) === n, i, {timeout: 5000});
@@ -31,8 +31,8 @@ async function test(browser) {
     await open();
     for (let i=1;i<=10;i++) {
       if(i>1) await page.locator('#scroll').click();
-      const checks=await visible(i);
-      for (const [name,pass] of Object.entries(checks)) if(!pass) errors.push(width+' scene '+i+' '+name);
+      const checks=await visible(i).catch(async e=>{ console.log('blocked',width,i,await page.locator('#page').textContent(),await page.locator('canvas').boundingBox()); throw e; });
+      for (const [name,pass] of Object.entries(checks)) if(!pass) { console.log(width+' scene '+i+' '+name); errors.push(width+' scene '+i+' '+name); }
     }
     await page.locator('#scroll').click();
     await page.waitForURL('**/#benchmarks');

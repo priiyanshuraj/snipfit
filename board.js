@@ -266,7 +266,7 @@ function patch(t){
 // rotate together. The lid lifts into the memory breakdown on scroll.
 function pcb(t){
  view(.55+.14*t,.77+.15*t,485-30*t,362,.51+.13*t);
- const z=0,white='#d5e2da',amber='#ff5a16',gold='#ddb57b';
+ const white='#d5e2da',amber='#ff5a16',gold='#ddb57b';
  function metal(x,y,z,w,d,h,cut=1){
    const g=ctx.createLinearGradient(...P(x,y,z+h),...P(x+w,y+d,z+h));
    ['#83928f','#edf4ef','#aab5b4','#f7f8f8','#707e7d'].forEach((v,i)=>g.addColorStop(i/4,v));
@@ -388,7 +388,7 @@ function verify(t){
 const drawings=[pcb,stack,stack,variants,paths,paths,queue,patch,guided,verify];
 const end=drawings.length-1;
 function paintFrame(pos){
- const i=Math.round(pos),v=pos-i;
+ const i=Math.round(pos);
  chapter(i);
  ctx.clearRect(0,0,width,height);
  function draw(k,alpha,shift){
@@ -426,7 +426,8 @@ function resize(){
  if(enable!==active){
    active=enable;current=-1;
    document.documentElement.classList.toggle('enhanced',active);
-   articles.forEach(a=>a.hidden=false);
+   if(active)chapter(0);
+   else articles.forEach(a=>a.hidden=false);
  }
  if(!active)return;
  const rect=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2.25);
@@ -434,14 +435,14 @@ function resize(){
  canvas.width=Math.round(width*d);canvas.height=Math.round(height*d);ctx.setTransform(d,0,0,d,0,0);
  last=-1;request()
 }
-function moveTo(i){
+function moveChapter(i){
  window.scrollTo(0,tour.getBoundingClientRect().top+scrollY-$('header').offsetHeight+i*range()/(end+.36))
 }
-$('nav a').addEventListener('click',e=>{if(active){e.preventDefault();moveTo(1)}});
-$('#scroll').addEventListener('click',e=>{if(active&&current<end){e.preventDefault();moveTo(current+1)}});
+$('nav a').addEventListener('click',e=>{if(active){e.preventDefault();moveChapter(1)}});
+$('#scroll').addEventListener('click',e=>{if(active&&current<end){e.preventDefault();moveChapter(current+1)}});
 new ResizeObserver(resize).observe(canvas);
 window.addEventListener('scroll',()=>{scrollTime=performance.now();request()},{passive:true});
 window.addEventListener('resize',resize);
 reduced.addEventListener('change',request);
 resize();
-if(location.hash==='#walkthrough'&&active)moveTo(1);
+if(location.hash==='#walkthrough'&&active)moveChapter(1);
