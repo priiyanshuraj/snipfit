@@ -2,7 +2,7 @@
 #pragma once
 // Included in namespace sf. Record argv, never re-evaluate a command from a log.
 struct Trace {
-    unsigned compile=0,link=0;
+    unsigned compile=0,link=0,direct=0;
     map<string,unsigned> cc,ld;
     bool complete() const {return compile && link;}
     static bool relevant(const string& s) {
@@ -15,11 +15,15 @@ struct Trace {
     static string prepare(const fs::path& dir,const string& driver) {
         fs::remove_all(dir);fs::create_directories(dir/"calls");
         // A shell shim preserves argv including spaces. Each process has its own file.
-        writeFile(dir/driver,"#!/bin/sh\nset -eu\n"
-            "f=$(mktemp "+quote(dir/"calls/args.XXXXXXXX")+")\n"
+        auto shim=[&](string tool){
+        writeFile(dir/tool,"#!/bin/sh\nset -eu\n"
+            "f=$(mktemp "+quote(dir/"calls"/(tool+".XXXXXXXX"))+")\n"
             "printf '%s\\0' \"$@\" >\"$f\"\n"
-            "PATH=\"$SNIPFIT_ORIGINAL_PATH\"\nexport PATH\nexec "+quote(driver)+" \"$@\"\n");
-        fs::permissions(dir/driver,fs::perms::owner_exec,fs::perm_options::add);
+            "PATH=\"$SNIPFIT_ORIGINAL_PATH\"\nexport PATH\nexec "+quote(tool)+" \"$@\"\n");
+        fs::permissions(dir/tool,fs::perms::owner_exec,fs::perm_options::add);
+        };
+        shim(driver);
+        shim(driver.substr(0,driver.size()-3)+"ld");
         return "SNIPFIT_ORIGINAL_PATH=\"$PATH\" PATH="+quote(dir)+":\"$PATH\" ";
     }
     void read(const fs::path& dir) {
@@ -48,12 +52,15 @@ struct Trace {
             if(skip)continue;
             if(!opt.empty() && opt.size()<32)flags.insert(opt);
             if(source){++compile;for(auto& f:flags)++cc[f];}
-            if(!c && output && (obj||source)){++link;for(auto& f:flags)++ld[f];}
+            if(!c && output && (obj||source)){
+                auto tool=file.path().filename().string();
+                if(tool.substr(0,tool.rfind('.')).ends_with("ld"))++direct;
+                ++link;for(auto& f:flags)++ld[f];}
         }
     }
     string describe() const {
         ostringstream o;
-        o<<compile<<" compile, "<<link<<" link";
+        o<<compile<<" compile, "<<link<<" link, "<<direct<<" direct ld";
         for(auto& [k,n]:cc)o<<" "<<k<<"("<<n<<")";
         for(auto& [k,n]:ld)o<<" link:"<<k<<"("<<n<<")";
         return o.str();
@@ -79,23 +86,35 @@ inline void addRecipes(Profile& p,const map<string,Trace>& base,const fs::path& 
         p.edits.push_back(e);
     };
     bool avr=p.driver.starts_with("avr-");
-    if(!seen("-flto") && !seen("-fno-lto") && !seen("-fno-lto",true) && !seen("-flto",true))
+    bool raw=any_of(base.begin(),base.end(),[](auto& v){return v.second.direct>0;});
+    if(seen("-flto") || seen("-flto",true) || seen("-fno-lto",true) || all("-fno-lto"))
+        notes.push_back("Skipped LTO because the build already sets an LTO policy.");
+    else if(raw && p.gccLink.empty())notes.push_back("Direct ld detected. LTO requires a reviewed gcc-link replacement.");
+    else if(raw){
+        check(all_of(base.begin(),base.end(),[](auto& v){return v.second.direct==1 && v.second.link==1;}),
+              "gcc-link requires one direct ld call on each board");
+        recipe("lto","-flto","-flto","Use the approved GCC link recipe for LTO");
+        p.edits.back().to="\n# Snipfit: link through the GCC plugin driver for LTO\noverride "+
+            p.cvar+" += -flto\noverride LD = "+p.driver+"\noverride "+p.lvar+" = -flto "+p.gccLink+"\n";
+    } else if(!seen("-fno-lto"))
         recipe("lto","-flto","-flto","Enable GCC link-time optimization at both stages");
-    else notes.push_back("Skipped LTO because the build already sets an LTO policy.");
+    else notes.push_back("A compiler invocation explicitly disables LTO.");
     if(avr){
         if(!seen("-mcall-prologues") && !seen("-mno-call-prologues"))
             recipe("prologues","-mcall-prologues","","Share AVR function prologues");
         if(!seen("-mrelax",true)&&!seen("-mno-relax",true))
             recipe("relax","","-mrelax","Relax AVR calls at link time");
-    } else if(!all("-Oz"))
+    }
+    if(!all("-Os") && !seen("-Oz"))recipe("size","-Os","","Optimize for size");
+    if(!avr && !all("-Oz"))
         recipe("oz","-Oz","","Try GCC aggressive size optimization");
     if(!all("-ffunction-sections") && !seen("-fno-function-sections"))
         recipe("functions","-ffunction-sections","","Split functions");
     if(!all("-fdata-sections") && !seen("-fno-data-sections"))
         recipe("data","-fdata-sections","","Split data");
-    if(!seen("--gc-sections",true) && !seen("--no-gc-sections",true))
+    if(!raw && !seen("--gc-sections",true) && !seen("--no-gc-sections",true))
         recipe("gc","","-Wl,--gc-sections","Discard unreachable sections");
-    else notes.push_back("Skipped garbage collection because the link already sets a policy.");
+    else notes.push_back("Skipped driver GC edit due to direct ld or existing GC policy.");
     // An explicit symbol allowlist avoids editing unrelated code or macro expansions.
     for(auto& [file,name]:p.functions){
         regular(root,file);
@@ -135,6 +154,8 @@ inline string rejection(const Profile& p,unsigned mask,const Trace& t,const Trac
             if(f=="-Wl,--gc-sections")f="--gc-sections";
             return f.empty() || (now.contains(f)&&(!before.contains(f)||now.at(f)>before.at(f)));
         };
+        if(e.group=="lto" && (t.direct || !t.ld.contains("-flto") || t.ld.at("-flto")!=t.link))
+            return "LTO did not reach all driver links.";
         if(!increased(t.cc,base.cc,e.compileFlag)||!increased(t.ld,base.ld,e.linkFlag))
             return "No new driver calls using "+e.compileFlag+" "+e.linkFlag+". Check Make variable overrides.";
     }

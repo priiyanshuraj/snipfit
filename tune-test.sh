@@ -83,3 +83,12 @@ run 3 recover 1 missing.fit
 grep -q TRACE_INCOMPLETE log
 git diff --exit-code
 echo 'PASS: traced builds, LTO, symbol and function targeting, baseline output and negative controls'
+# Exercise a raw ld build and a reviewed GCC linker replacement.
+sed -i 's/^LDFLAGS = .*/LD = ld\nLDFLAGS = --gc-sections --build-id=none -T link.ld/;s/gcc $(LDFLAGS)/$(LD) $(LDFLAGS)/' Makefile
+echo 'gcc-link -nostdlib -static -Wl,--gc-sections,--build-id=none,-T,link.ld' >>snipfit.fit
+git add Makefile snipfit.fit
+git -c user.name=fixture -c user.email=fixture@example.invalid commit -qm direct
+run 0 recover 1 --max-trials 2 --smallest
+jq -e '.smallest and .winner==1 and (.results[0].trace|contains("1 direct ld")) and (.results[-1].trace|contains("0 direct ld"))' "$dir/report.json" >/dev/null
+git apply --check "$dir/fit.patch"
+echo 'PASS: direct linker detection and opt-in driver migration'

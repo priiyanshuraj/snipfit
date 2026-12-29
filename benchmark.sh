@@ -35,6 +35,7 @@ micropython)
 board minimal 0x08000000 1MiB 0x20000000 128KiB
 elf ports/minimal/build/firmware.elf
 tune ports/minimal/Makefile arm-none-eabi-gcc CFLAGS LDFLAGS
+gcc-link $(CFLAGS_CORTEX_M4) -nostdlib -T stm32f405.ld -Wl,-Map=$@.map,--cref,--gc-sections,--build-id=none
 function py/runtime.c mp_binary_op
 function py/vm.c mp_execute_bytecode
 build make -C ports/minimal -j2 CROSS=1 V=1
@@ -45,13 +46,13 @@ PROFILE
   ;;
 klipper)
   repo=Klipper3d/klipper
-  rev=v0.12.0
+  rev=0d67d9c45d2dc39f8b4be7d1bb54b94b2698a2b6
   tool=avr
   cat > target.fit <<'PROFILE'
 board atmega2560 0 256KiB 0x800200 8KiB
 elf out/klipper.elf
-tune Makefile avr-gcc CFLAGS LDFLAGS
-build make defconfig && make -j2 V=1
+tune Makefile avr-gcc CFLAGS CFLAGS_klipper.elf
+build make olddefconfig PYTHON=python3 && make -j2 V=1 PYTHON=python3
 require main
 oracle "$EMULATOR" out/klipper.elf klipper
 test avr-size out/klipper.elf && test -s out/klipper.elf.hex
@@ -68,7 +69,7 @@ git init -q source
 cd source
 git fetch --quiet --depth 1 "https://github.com/$repo.git" "$rev"
 git checkout --quiet --detach FETCH_HEAD
-if [[ $rev != v* ]];then test "$(git rev-parse HEAD)" = "$rev";fi
+test "$(git rev-parse HEAD)" = "$rev"
 "$tool-gcc" --version | head -1 | tee "$destination/compiler.txt"
 echo "$repo $(git rev-parse HEAD)"
 grep -E 'CROSS|OPT|CFLAGS|LDFLAGS|COMPILE|\.elf|CONFIG|defconfig|^LD ' "$(awk '/^tune /{print $2}' ../target.fit)" | head -80
@@ -94,7 +95,7 @@ if test -f "$dir/report.json"; then
   fi
   jq -e '.results[0].flash > 0 and .results[0].behavior=="reference" and .examined>1 and any(.results[];.behavior=="matched") and (.status=="NO_FIT_FOUND" or (.status=="FIT" and .results[-1].confirm and .results[-1].behavior=="matched"))' "$dir/report.json" >/dev/null || status=3
   while read -r log;do
-    echo "$log";tail -10 "$dir/$log" | cut -c1-400
+    echo "$log";tail -17 "$dir/$log" | cut -c1-400
   done < <(jq -r '.results[]|select(.status!="PASS" and .status!="RECOVERY")|.log' "$dir/report.json" | head -3)
 fi
 if [[ $status -gt 1 ]];then exit "$status";fi
