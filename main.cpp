@@ -26,7 +26,7 @@ int main(int argc,char** argv) try {
         cout<<R"(Snipfit | local firmware memory experiments
   snipfit serial PORT BAUD    Lab adapter for a dedicated SNIPFIT/1 controller
   snipfit discover [FILE.fit]  Preview candidates without running build commands
-  snipfit recover 32KiB [FILE.fit] [--preview] [--max-trials N]
+  snipfit recover 32KiB [FILE.fit] [--preview] [--max-trials N] [--smallest]
   snipfit demo                Build the bundled virtual firmware
   snipfit [FILE.elf|DIR]      Inspect a file or discover a single ELF
   snipfit A.elf B.elf         Compare two builds
@@ -66,7 +66,7 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
         a.front()="fit";
     }
     simplify(a);
-    if(a[0]=="--version") { cout<<"snipfit 1.2.0-rc.1\n"; return 0; }
+    if(a[0]=="--version") { cout<<"snipfit 1.3.0-dev\n"; return 0; }
     if(a[0]=="check" && a.size()==7) {
         Image img(a[1]);
         U f=img.flash.span(number(a[2])),r=img.ram.span(number(a[4]));
@@ -93,11 +93,12 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
     if(a[0]=="why" && a.size()==3) return why(a[1],a[2]);
     if(a[0]=="history" && a.size()==3) return history(a[1],number(a[2]));
     if(a[0]=="fit" && a.size()>=2) {
-        string method="group"; bool execute=automatic&&!discovery,hardware=false; U cap=12,recover=goal;
+        string method="group"; bool execute=automatic&&!discovery,hardware=false,smallest=false; U cap=12,recover=goal;
         string base;
         for(size_t i=2;i<a.size();++i) {
             if(a[i]=="--run" && !automatic) execute=true;
             else if(a[i]=="--preview" && automatic)execute=false;
+            else if(a[i]=="--smallest")smallest=true;
             else if(a[i]=="--hardware") hardware=true;
             else if(a[i]=="--draft-pr" && i+1<a.size())base=a[++i];
             else if(a[i]=="--max-trials" && i+1<a.size()) cap=number(a[++i]);
@@ -108,7 +109,7 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
         check(cap>0 && cap<=65536,"Choose 1..65536 trials");
         check(method=="group" || method=="single" || method=="exhaustive","Unknown method");
         Solver solver(Profile(a[1]),method,cap,recover);
-        solver.automatic=automatic;solver.hardware=hardware;solver.prBase=base;
+        solver.smallest=smallest;solver.automatic=automatic;solver.hardware=hardware;solver.prBase=base;
         return solver.solve(execute,a[1]);
     }
     throw runtime_error("Invalid arguments. Try snipfit --help");

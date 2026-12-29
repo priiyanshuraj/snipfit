@@ -38,3 +38,21 @@ Grbl's selected change added `-mcall-prologues`. The solver prefers fewer edits,
 For MicroPython, every combination measured the same flash and static RAM. This includes the two build-mode settings and linker option found by the text scanner. The experiment gives no evidence of a size improvement for those choices. It cannot rule out savings with different changes.
 
 [Workflow](.github/workflows/bench.yml) · [Runner](benchmark.sh). These cross-build checks verify artifacts, required symbols and size. They do not run on silicon, verify motion or interpreter behavior, or measure speed, power or stack. Use a project-specific lab suite before deployment.
+
+## Traced GCC experiments on optimized upstream builds
+
+All three projects are pinned by commit in [benchmark.sh](benchmark.sh). The workflow runs on Ubuntu 24.04. Each search tries up to 16 configurations including baseline and repeats the smallest passing result in a clean directory. The target is one byte of flash per project. The measurements below are flash address span and static RAM span. Search is bounded. Re-run on your own target before drawing conclusions.
+
+[GitHub Actions run 52473792537](https://github.com/priiyanshuraj/snipfit/actions/runs/52473792537) at [6a54d59](https://github.com/priiyanshuraj/snipfit/commit/6a54d5961007dbd6787078d7f4e7e7170697c675) · [Regression suite](https://github.com/priiyanshuraj/snipfit/actions/runs/52473792545)
+
+| Project | Baseline flash | Selected flash | Flash saved | Static RAM before → after |
+|---|---:|---:|---:|---:|
+| MicroPython minimal | 66,416 B | 64,556 B | **1,860 B (2.80%)** | 2,504 → 2,500 B |
+| Grbl | 29,738 B | 28,624 B | **1,114 B (3.75%)** | 1,633 → 1,633 B |
+| Klipper | 33,162 B | 30,214 B | **2,948 B (8.89%)** | 408 → 408 B |
+
+- **MicroPython minimal, Cortex-M4**. All 134 original compilation calls used `-Os` and section splitting. The original link called ld directly. Snipfit retained a native startup object, switched to the reviewed GCC link command and used LTO. The ARM harness checks the initial stack and Thumb reset address, loads ELF segments, enters `main` and compares three arithmetic expressions and prompts in the REPL. It models USART registers. Reset code, flash programming and board peripherals are outside this test.
+- **Grbl, ATmega328P**. All 18 original compilations used `-Os` and LTO. The selected pair shares AVR function prologues and relaxes calls. The simavr test compares the startup banner through UART. Motion, acceleration limits, spindle and endstops are untested.
+- **Klipper, ATmega2560**. The winning combination used `-Os` and `-mrelax`. The baseline already uses `-O2`, LTO, split sections and linker GC. simavr stalled after one UART byte on this setup. The check stops at that first write, identifies the six-byte startup frame in simulated SRAM, validates framing and CRC, and compares the queued bytes against the baseline. Full UART delivery, host interaction and motor control remain untested.
+
+Reproduce using the packages listed in [the workflow](.github/workflows/bench.yml), then run `make` and `bash benchmark.sh micropython`, `bash benchmark.sh grbl` or `bash benchmark.sh klipper`. The two upstream ARM and Klipper builds use Python tooling. The Snipfit engine and emulation harnesses are C++. GitHub Actions stores the profiles, machine-readable results, transcripts, and any confirmed patch under the corresponding bench artifact. Exact spans can change with toolchain versions and embedded build metadata.

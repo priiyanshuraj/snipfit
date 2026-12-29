@@ -47,13 +47,15 @@ struct Edit {
     size_t offset=string::npos;
     unsigned line=0;
     string reason="Declared in profile";
+    string compileFlag="",linkFlag="";
 };
 struct Profile {
     string build,test,elf,image;
     vector<Board> boards;
     vector<Edit> edits;
     set<string> required,scan;
-    string probe;
+    string probe,oracle,makefile,driver,cvar,lvar,gccLink,nativeObject;
+    vector<pair<string,string>> functions;
     map<string,U> limits;
     U seconds=120, imageLimit=0;
     Profile()=default;
@@ -66,12 +68,30 @@ struct Profile {
             istringstream row(line);
             string k,v; row>>k; getline(row,v); v=trim(v);
             check(!v.empty(),"Missing value for "+k);
-            if(k!="board" && k!="change" && k!="require" && k!="scan" && k!="limit")
+            if(k!="board" && k!="change" && k!="require" && k!="scan" && k!="limit" && k!="function")
                 check(unique.insert(k).second,"Duplicate key "+k);
             istringstream fields(v);
             string extra;
             if(k=="build") build=v;
             else if(k=="test") test=v;
+            else if(k=="tune"){
+                fields>>makefile>>driver>>cvar>>lvar;
+                pathName(makefile);
+                check(safeName(driver) && (driver=="gcc" || driver.ends_with("-gcc") || driver=="g++" || driver.ends_with("-g++"))
+                      && safeName(cvar) && safeName(lvar) && !(fields>>extra),"tune MAKEFILE GCC_DRIVER COMPILE_VAR LINK_VAR");
+            }
+            else if(k=="oracle")oracle=v;
+            else if(k=="gcc-link")gccLink=v;
+            else if(k=="native-object"){
+                nativeObject=pathName(v);
+                check(nativeObject.ends_with(".o"),"native-object needs an object path");
+            }
+            else if(k=="function"){
+                string file,name;fields>>file>>name;
+                check(file.ends_with(".c") && safeName(name) && !(fields>>extra) &&
+                    find(functions.begin(),functions.end(),pair{file,name})==functions.end(),"function FILE.c SYMBOL");
+                functions.emplace_back(pathName(file),name);
+            }
             else if(k=="scan") scan.insert(pathName(v));
             else if(k=="probe") probe=v;
             else if(k=="limit") {
@@ -103,6 +123,10 @@ struct Profile {
             } else throw runtime_error("Unknown setting "+k);
         }
         check(!build.empty() && !test.empty() && !elf.empty() && !boards.empty(),"Need build, test, elf and board");
+        check(nativeObject.empty() || !driver.empty(),"native-object requires tune");
+        check(gccLink.empty() || (!driver.empty() && cvar!=lvar),"gcc-link requires tune with distinct compile and link variables");
+        check(functions.size()<=4 && (functions.empty() || !driver.empty()),"Up to four function selectors with tune");
+        check(driver.empty() || (edits.empty() && scan.empty()),"Use tune separately from scan/change");
         check(probe.empty()==limits.empty(),"Pair probe with at least one limit");
         check(edits.size()<=16 && boards.size()<=64,"Maximum 16 changes and 64 boards");
     }
@@ -134,6 +158,7 @@ struct Profile {
     }
 };
 #include "discovery.hpp"
+#include "tuning.hpp"
 struct Temp {
     fs::path root;
     Temp() {
@@ -147,10 +172,11 @@ struct Result {
     string board,status,log;
     U flash=0,ram=0,package=0;
     bool measured=false;
-    string device="",digest="";
+    string device="",digest="",reason="",behavior="not run",trace="";
+    vector<pair<string,int64_t>> deltas={};
     map<string,U> metrics={};
     bool operator==(const Result& b) const {
-        return device==b.device && board==b.board && status==b.status && flash==b.flash && ram==b.ram && package==b.package;
+        return behavior==b.behavior && trace==b.trace && device==b.device && board==b.board && status==b.status && flash==b.flash && ram==b.ram && package==b.package;
     }
 };
 struct Trial {
@@ -175,8 +201,12 @@ struct Solver {
     unsigned cap;
     U recover;
     map<string,U> baseline;
-    bool hardware=false,automatic=false;
+    bool hardware=false,automatic=false,smallest=false;
     string prBase;
+    map<string,Trace> traces;
+    map<string,map<string,U>> symbols;
+    map<string,string> reference;
+    vector<string> notes;
     #include "evidence.hpp"
     Solver(Profile p,string m,unsigned maxTrials,U target):profile(move(p)),mode(m),cap(maxTrials),recover(target) {}
     void snapshot(bool output=true) {
@@ -207,7 +237,9 @@ struct Solver {
             regular(dir,path);
             string data=readFile(dir/path,16<<20);
             map<size_t,const Edit*,greater<size_t>> sorted;
+            string tail;
             for(auto e:edits){
+                if(e->from.empty()){tail+=e->to;continue;}
                 auto pos=e->offset;
                 if(pos==string::npos) {
                     pos=data.find(e->from);
@@ -222,7 +254,7 @@ struct Solver {
                       "Overlapping or stale edit in "+path);
                 data.replace(pos,e->from.size(),e->to);end=pos;
             }
-            writeFile(dir/path,data);
+            writeFile(dir/path,data+tail);
         }
         return dir;
     }
@@ -230,13 +262,14 @@ struct Solver {
         auto dir=checkout(mask);
         Result r{b.name,"BUILD_ERROR",to_string(id)+"-"+b.name+".log"};
         string log=quote(out/r.log);
-        auto call=[&](string cmd){
-            return run("cd "+quote(dir)+" && SNIP_BOARD="+quote(b.name)+" timeout -k 3 "+
+        auto call=[&](string cmd,string env=""){
+            return run("cd "+quote(dir)+" && SNIP_BOARD="+quote(b.name)+" "+env+"timeout -k 3 "+
                        to_string(profile.seconds)+" sh -ec "+quote(cmd)+" >>"+log+" 2>&1");
         };
         check(!fs::exists(dir/profile.elf) && (profile.image.empty() || !fs::exists(dir/profile.image)),
               "Output artifacts must not be tracked");
-        int code=call(profile.build);
+        auto capture=tmp.root/"trace";
+        int code=call(profile.build,profile.driver.empty()?"":Trace::prepare(capture,profile.driver));
         if(code) {
             string msg=readFile(out/r.log,128<<20);
             if(code==124 || code==137) r.status="TIMEOUT";
@@ -244,6 +277,17 @@ struct Solver {
             return r;
         }
         try {
+            if(!profile.driver.empty()){
+                Trace t;t.read(capture);
+                r.trace=t.describe();
+                if(!id){traces[b.name]=t;cout<<"\n"<<r.trace<<"\n";}
+                r.reason=rejection(profile,mask,t,traces[b.name]);
+                if(!r.reason.empty()){
+                    r.status=t.complete()?"INEFFECTIVE_FLAGS":"TRACE_INCOMPLETE";
+                    ofstream(out/r.log,ios::app)<<"\n"<<r.reason<<"\n";
+                    return r;
+                }
+            }
             regular(dir,profile.elf);
             Image a(dir/profile.elf);
             r.flash=a.flash.span(b.fo); r.ram=a.ram.span(b.ro);
@@ -254,14 +298,47 @@ struct Solver {
                 check(r.package>0,"Empty package");
             }
             for(auto& n:a.notes) if(n!="No usable symbols") throw runtime_error(n);
-            if(id==0) baseline[b.name]=r.flash;
+            if(id==0){
+                baseline[b.name]=r.flash;
+                symbols[b.name]=a.symbols;
+            }
+            if(!a.symbols.empty() && !symbols[b.name].empty()){
+                map<string,int64_t> delta;
+                if(id)for(auto& [name,size]:symbols[b.name])delta[name]-=size;
+                for(auto& [name,size]:a.symbols)delta[name]+=size;
+                for(auto& d:delta)if(d.second)r.deltas.push_back(d);
+                stable_sort(r.deltas.begin(),r.deltas.end(),[](auto& x,auto& y){return abs(x.second)>abs(y.second);});
+                if(r.deltas.size()>12)r.deltas.resize(12);
+            }
+            if(!profile.oracle.empty()){
+                auto before=readFile(dir/profile.elf);
+                auto package=profile.image.empty()?string{}:readFile(dir/profile.image);
+                auto result=out/(to_string(id)+"-"+b.name+".stdout");
+                code=call("("+profile.oracle+"\n) >"+quote(result));
+                regular(dir,profile.elf);
+                if(!profile.image.empty())regular(dir,profile.image);
+                if(before!=readFile(dir/profile.elf) || (!profile.image.empty() && package!=readFile(dir/profile.image))){
+                    r.status="ARTIFACT_CHANGED";return r;
+                }
+                if(code || !fs::is_regular_file(result) || fs::file_size(result)==0 || fs::file_size(result)>(1<<20)){
+                    r.status="ORACLE_ERROR";r.behavior="error";return r;
+                }
+                auto value=readFile(result,1<<20);
+                if(id==0){reference[b.name]=value;r.behavior="reference";}
+                else if(reference.at(b.name)!=value){r.status="BEHAVIOR_CHANGED";r.behavior="mismatch";return r;}
+                else r.behavior=mask?"matched":"reference";
+            }
             for(auto& sym:profile.required) if(!a.symbols.contains(sym)) {
                 r.status="MISSING_SYMBOL"; ofstream(out/r.log,ios::app)<<"\nMissing "<<sym<<"\n"; return r;
             }
             if(r.flash>b.fl) r.status="FLASH";
             else if(r.ram>b.rl) r.status="RAM";
             else if(r.package>profile.imageLimit) r.status="PACKAGE";
-            else if(recover && (!baseline.contains(b.name) || add(r.flash,recover)>baseline.at(b.name))) r.status="RECOVERY";
+            else if(recover && (!baseline.contains(b.name) || add(r.flash,recover)>baseline.at(b.name))) {
+                r.status="RECOVERY";
+                r.reason=!id?"Reference measurement":r.flash==baseline.at(b.name)?
+                    "Flash span unchanged":r.flash>baseline.at(b.name)?"Flash grew":"Savings below target";
+            }
             else {
                 auto before=readFile(dir/profile.elf);
                 auto package=profile.image.empty()?string{}:readFile(dir/profile.image);
@@ -289,6 +366,7 @@ struct Solver {
             auto r=evaluate(b,mask,trials.size());
             cout<<"   "<<r.board<<" "<<r.status;
             for(auto& [k,v]:r.metrics)cout<<" "<<k<<"="<<v;
+            if(r.behavior!="not run")cout<<" oracle="<<r.behavior;
             if(r.measured) cout<<" "<<r.flash<<"F/"<<r.ram<<"R";
             t.rows.push_back(r);
         }
@@ -305,13 +383,25 @@ struct Solver {
                   quote(dir/p)+" >>"+quote(out/"fit.patch"))==1,"Patch creation failed");
         }
     }
+    static string explain(const Result& r){
+        if(!r.reason.empty())return r.reason;
+        static const map<string,string> reasons={
+            {"FLASH","Flash span exceeds budget"},{"RAM","Static RAM span exceeds budget"},
+            {"PACKAGE","Packaged image exceeds limit"},{"BUILD_ERROR","Build command failed, see log"},
+            {"LINK_OVERFLOW","Linker reported a region overflow"},{"TEST_FAILED","Configured test failed"},
+            {"BEHAVIOR_CHANGED","Output differs from baseline"},{"ORACLE_ERROR","Oracle failed or returned empty or oversized output"},
+            {"MISSING_SYMBOL","Required symbol missing, see log"},{"TIMEOUT","Command exceeded deadline"},
+            {"ARTIFACT_CHANGED","Test or probe modified the measured image"},
+            {"INVALID_ARTIFACT","Cannot validate artifact, see log"},{"PASS","Budget and configured checks passed"}};
+        return reasons.contains(r.status)?reasons.at(r.status):r.status;
+    }
     void report(string status,int win,size_t covered) {
         ostringstream md,j;
         md<<"# Snipfit · "<<status<<"\n\nRevision `"<<commit<<"` · "<<mode<<" search · "<<covered
           <<" of "<<(1u<<profile.edits.size())<<" configurations examined.\n\n"
           <<"| Trial | Mask | Board | Flash B | RAM B | Package B | Result | Log |\n|---|---|---|---:|---:|---:|---|---|\n";
         j<<"{\"schema\":1,\"commit\":"<<json(commit)<<",\"status\":"<<json(status)<<",\"method\":"<<json(mode)
-         <<",\"examined\":"<<covered<<",\"space\":"<<(1u<<profile.edits.size())<<",\"winner\":"
+         <<",\"smallest\":"<<(smallest?"true":"false")<<",\"examined\":"<<covered<<",\"space\":"<<(1u<<profile.edits.size())<<",\"winner\":"
          <<(win<0?"null":to_string(win))<<",\"recover\":"<<recover<<",\"results\":[";
         bool first=true;
         for(size_t i=0;i<trials.size();++i) {
@@ -332,7 +422,15 @@ struct Solver {
                     if(sep)j<<',';
                     j<<json(key)<<':'<<v;sep=true;
                 }
-                j<<"}}";
+                j<<"},\"trace\":"<<json(r.trace)<<",\"behavior\":"<<json(r.behavior)
+                 <<",\"reason\":"<<json(explain(r))<<",\"symbols\":[";
+                bool comma=false;
+                for(auto& [key,v]:r.deltas){
+                    if(comma)j<<',';
+                    comma=true;
+                    j<<"{\"name\":"<<json(key)<<",\"bytes\":"<<v<<"}";
+                }
+                j<<"]}";
             }
         }
         j<<"],\"hardware_requested\":"<<(hardware?"true":"false")
@@ -372,7 +470,27 @@ struct Solver {
             writeFile(out/"review.md",review.str());
             md<<'\n'<<review.str();
         }
+        j<<"],\"notes\":[";
+        first=true;
+        md<<"\n## Diagnosis\n\n";
+        for(auto& n:notes){
+            if(!first)j<<',';
+            first=false;j<<json(n);md<<"- "<<n<<'\n';
+        }
         j<<"]}\n";
+        if(covered<(1u<<profile.edits.size()))md<<"- Search stopped before all combinations were tried.\n";
+        for(auto& r:trials.front().rows)if(!r.trace.empty())md<<"- "<<r.board<<" baseline: `"<<r.trace<<"`\n";
+        map<string,int> counts;
+        for(auto& t:trials)for(auto& r:t.rows)++counts[explain(r)+" (oracle "+r.behavior+")"];
+        for(auto& [k,n]:counts)md<<"- "<<n<<" × "<<k<<"\n";
+        md<<"\n### Largest baseline symbols and confirmed changes (bytes)\n\n"
+          <<"Aliases may overlap. Missing or renamed symbols do not prove savings.\n\n";
+        for(auto& t:trials)if(!t.mask || t.confirm)for(auto& r:t.rows){
+            md<<"- "<<r.board<<(t.confirm?" changes":" baseline");
+            if(r.deltas.empty())md<<" · no sized symbols or no changes";
+            for(auto& [k,v]:r.deltas)md<<" · `"<<(safeName(k)?k:"(see JSON)")<<"` "<<v;
+            md<<'\n';
+        }
         if(hardware){
             md<<"\n## Adapter readings\n\n";
             for(size_t i=0;i<trials.size();++i)for(auto& r:trials[i].rows)
@@ -383,7 +501,8 @@ struct Solver {
         for(size_t i=0;i<profile.edits.size();++i) {
             auto& e=profile.edits[i];
             md<<"- Bit value "<<(1u<<i)<<", "<<e.group<<", `"<<e.path<<"`";
-            if(e.line)md<<" line "<<e.line<<" · "<<e.reason;
+            if(e.line)md<<" line "<<e.line;
+            md<<" · "<<e.reason;
             if(win>=0 && (win&(1u<<i))) md<<" (selected)";
             md<<'\n';
         }
@@ -391,7 +510,9 @@ struct Solver {
         writeFile(out/"report.json",j.str()); writeFile(out/"summary.md",md.str());
     }
     int solve(bool execute,string profileFile) {
-        if(automatic) {
+        bool tune=!profile.driver.empty();
+        if(tune)cout<<"Trace "<<profile.driver<<" on a clean build. Recipes are generated after measurement.\n";
+        if(automatic && !tune) {
             snapshot(false);
             const auto count=profile.edits.size();
             suggest(profile,checkout(0));
@@ -420,30 +541,53 @@ struct Solver {
             for(size_t i=0;i<profile.edits.size();++i) {
                 auto& e=profile.edits[i]; if(e.line)continue; cout<<(1u<<i)<<" "<<e.group<<" "<<e.path<<"  "<<e.from<<" -> "<<e.to<<'\n';
             }
+            if(!profile.oracle.empty())cout<<"Oracle: "<<profile.oracle<<'\n';
+            if(tune){cout<<"No compiler or oracle runs during preview. Run recover to measure active flags.\n";return 0;}
             cout<<"Masks:";
             for(size_t i=0;i<min<size_t>(plan.size(),cap);++i) cout<<" "<<plan[i];
             cout<<" + clean confirmation of a fitting choice\n"; return 0;
         }
         check(hardware==!profile.probe.empty(),"Lab profiles require explicit --hardware and a probe with limits");
-        if(!automatic)snapshot();
+        if(!automatic || tune)snapshot();
         else createOutput();
         writeFile(out/"profile.txt",readFile(profileFile));
         int best=-1;
+        if(tune){
+            attempt(0);
+            if(traces.size()!=profile.boards.size() || baseline.size()!=profile.boards.size() ||
+               any_of(trials.front().rows.begin(),trials.front().rows.end(),[](auto& r){
+                   return r.status!="RECOVERY" && r.status!="PASS" && r.status!="FLASH" && r.status!="RAM" && r.status!="PACKAGE";
+               })){
+                report("INCOMPLETE",-1,1);throw runtime_error("Tuning requires a clean, traced baseline and valid reference.");
+            }
+            addRecipes(profile,traces,checkout(0),symbols,notes);
+            plan=profile.plan(mode);
+            if(trials.front().passes())best=0;
+            for(size_t i=0;i<profile.edits.size();++i)cout<<"Bit "<<(1u<<i)<<" "<<profile.edits[i].reason<<'\n';
+        }
         for(unsigned m:plan) {
-            if(trials.size()>=cap || (best==0)) break;
+            if(!m && tune)continue;
+            if(trials.size()>=cap || (best==0 && !smallest)) break;
             attempt(m);
+            if(!m && !profile.oracle.empty() && reference.size()!=profile.boards.size()){
+                report("INCOMPLETE",-1,1);throw runtime_error("No valid baseline oracle output.");
+            }
             if(!m && recover && baseline.size()!=profile.boards.size()) {
                 report("INCOMPLETE",-1,trials.size());
                 throw runtime_error("Recovery needs a measurable baseline on every board. Use absolute board limits.");
             }
-            if(trials.back().passes() && (best<0 || trials.back().rank()<trials[best].rank()))
+            auto rank=[&](const Trial& t){
+                auto [count,bytes]=t.rank();
+                return smallest?pair<U,U>{bytes,U(count)}:pair<U,U>{U(count),bytes};
+            };
+            if(trials.back().passes() && (best<0 || rank(trials.back())<rank(trials[best])))
                 best=int(trials.size()-1);
         }
         size_t covered=trials.size();
         if(best<0) {
             bool incomplete=false;
             for(auto& t:trials) for(auto& r:t.rows)
-                if(set<string>{"TIMEOUT","ARTIFACT_CHANGED","INVALID_ARTIFACT","BUILD_ERROR","INVALID_PROBE","PROBE_FAILED"}.contains(r.status)) incomplete=true;
+                if(set<string>{"TIMEOUT","TRACE_INCOMPLETE","ORACLE_ERROR","ARTIFACT_CHANGED","INVALID_ARTIFACT","BUILD_ERROR","INVALID_PROBE","PROBE_FAILED"}.contains(r.status)) incomplete=true;
             string status=incomplete?"INCOMPLETE":"NO_FIT_FOUND";
             report(status,-1,covered);
             cout<<status<<" in "<<covered<<" trials\n"; return incomplete?3:1;

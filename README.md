@@ -10,7 +10,32 @@ In the bundled Mini example, two functions use the same lookup table. Change eit
 
 Snipfit tries those combinations in temporary copies of your Git commit. It checks each board's budgets, runs your tests on fitting images and rebuilds the best candidate from scratch. You get a patch and a record of every attempt. Your branch stays untouched.
 
-## Preview 1.2.0-rc.1 · find candidate edits automatically
+## On main · tune already optimized firmware
+
+Give Snipfit the Makefile, compiler and flag variables in your board profile. Add a deterministic program that runs the ELF and prints the behavior you care about. [See a complete profile](TUNING.md).
+
+```text
+tune Makefile arm-none-eabi-gcc CFLAGS LDFLAGS
+oracle ./run-vectors build/app.elf
+```
+
+```sh
+make  # Build the development CLI in the Snipfit checkout
+# From your firmware repository with snipfit on PATH
+snipfit recover 512 --smallest --max-trials 16
+```
+
+The CLI records real compiler arguments, skips settings already in effect and tries GCC LTO, size flags and selected C functions. Compare symbol sizes and rejected trials in the report. When you configure an oracle, a smaller image with different output is rejected. A winner must repeat on a fresh build.
+
+| Project | Baseline flash | Selected flash | Flash saved | Static RAM before → after |
+|---|---:|---:|---:|---:|
+| MicroPython minimal | 66,416 B | 64,556 B | **1,860 B (2.80%)** | 2,504 → 2,500 B |
+| Grbl | 29,738 B | 28,624 B | **1,114 B (3.75%)** | 1,633 → 1,633 B |
+| Klipper | 33,162 B | 30,214 B | **2,948 B (8.89%)** | 408 → 408 B |
+
+[GitHub Actions run 52473792537](https://github.com/priiyanshuraj/snipfit/actions/runs/52473792537) at [6a54d59](https://github.com/priiyanshuraj/snipfit/commit/6a54d5961007dbd6787078d7f4e7e7170697c675) tested 16 configurations per project and repeated each winner. Checks covered MicroPython REPL arithmetic, the Grbl startup banner and Klipper’s queued startup frame. These are emulator checks. [Read the test limits and reproduce the results](BENCHMARKS.md#traced-gcc-experiments-on-optimized-upstream-builds).
+
+## Previous preview 1.2.0-rc.1 · find candidate edits automatically
 
 ```sh
 curl -fsSL https://snipfit-cli.vercel.app/preview.sh | sh
@@ -28,7 +53,7 @@ Recovery rebuilds a trusted project and runs the configured tests. A 32 KiB requ
 
 [Discovery rules and lab protocol](RECOVERY.md) · [Reproduce the benchmarks](BENCHMARKS.md)
 
-[Upstream results](https://github.com/priiyanshuraj/snipfit/actions/runs/52468806440) · Grbl saved 672 B of flash on a clean rebuild. MicroPython minimal showed no change across eight configurations. Both experiments checked cross-compiled artifacts only.
+The previous preview uses static discovery. Build from source for traced tuning, `oracle` and `--smallest`.
 
 For the source archive, run `git init && git add . && git -c user.name=local -c user.email=local@example.invalid commit -m baseline` in a freshly extracted directory, then `make && ./snipfit recover 512 auto.fit`. This example finds two existing compact implementations from source. Profiles use the clean Git commit, never uncommitted edits.
 

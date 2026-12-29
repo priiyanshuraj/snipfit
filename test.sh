@@ -233,3 +233,4 @@ expect 0 "$bin" fit demo.fit --run
 grep -q 'No changes required' capture
 git diff --exit-code
 echo "PASS: $n command outcomes and associated assertions"
+(cd "$(dirname "$bin")" && bash tune-test.sh)
