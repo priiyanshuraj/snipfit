@@ -2,8 +2,8 @@ name: Upstream firmware benchmarks
 on:
   workflow_dispatch:
   push:
-    branches: [main, verified-search]
-    paths: [benchmark.sh, evidence.hpp, main.cpp, arduino.mk, arduino-bench.sh, klipper-uart.cjs, tuning.hpp, arm-repl.cpp, avr-uart.cpp, discovery.hpp, solver.hpp, .github/workflows/bench.yml]
+    branches: [main, verified-search, pr-budgets, enterprise-v2]
+    paths: [pr.hpp, pr-detail.hpp, pr-history.hpp, pr-optimize.hpp, benchmark.sh, evidence.hpp, main.cpp, arduino.mk, arduino-bench.sh, klipper-uart.cjs, tuning.hpp, arm-repl.cpp, avr-uart.cpp, discovery.hpp, solver.hpp, .github/workflows/bench.yml]
 permissions:
   contents: read
 jobs:
