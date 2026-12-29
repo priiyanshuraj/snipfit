@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+bin=$PWD/snipfit
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+sed '/EXTERN/d' demo.ld > "$tmp/link.ld"
+cd "$tmp"
+git init -q
+cat >code.c <<'C'
+extern unsigned transform(unsigned);
+volatile unsigned value;
+unsigned packet(void) {
+    return transform(value) + transform(7);
+}
+C
+cat >other.c <<'C'
+unsigned transform(unsigned x) {
+    return x * 5 + 1;
+}
+C
+cat >Makefile <<'MAKE'
+CFLAGS = -Os -ffreestanding -fno-pie -fno-asynchronous-unwind-tables
+ifeq ($(DEBUG),1)
+CFLAGS += -O0
+endif
+CFLAGS += -ffunction-sections -fdata-sections
+LDFLAGS = -nostdlib -static -Wl,--gc-sections,--build-id=none,-T,link.ld
+all:
+	gcc $(CFLAGS) -c code.c -o code.o
+	gcc $(CFLAGS) -c other.c -o other.o
+	gcc $(LDFLAGS) code.o other.o -o app.elf
+MAKE
+cat >runner.c <<'C'
+#include <stdio.h>
+extern unsigned packet(void);
+extern volatile unsigned value;
+int main(void){
+    for(value=0;value<128;value++){
+        unsigned x=packet();
+        if (x!=5*value+37) return 1;
+        printf("%u\n",x);
+    }
+}
+C
+cat >snipfit.fit <<'FIT'
+board host 0x08000000 16KiB 0x20000000 4KiB
+elf app.elf
+build make
+test test -s app.elf
+oracle gcc -no-pie code.o other.o runner.c -o runner && ./runner
+tune Makefile gcc CFLAGS LDFLAGS
+function code.c packet
+require packet
+FIT
+git add .
+git -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
+run() {
+  local want=$1 code=0
+  shift
+  "$bin" "$@" >log 2>&1 || code=$?
+  cat log
+  [[ "$code" == "$want" ]]
+  dir=$(sed -n 's/^Report //p' log)
+}
+run 0 discover
+test ! -e .snipfit
+run 0 recover 1 --max-trials 9
+jq -e '.confirmed[0].flash_saved>0 and .results[0].behavior=="reference" and .results[-1].behavior=="matched" and (.results[0].symbols|length)>0 and any(.candidates[];.group=="local") and any(.results[];.trace|contains("link:-flto")) and all(.candidates[];.group!="functions" and .group!="data" and .group!="gc")' "$dir/report.json" >/dev/null
+git apply --check "$dir/fit.patch"
+sed 's|^oracle .*|oracle wc -c <Makefile|' snipfit.fit >different.fit
+run 1 recover 1 different.fit --max-trials 2
+grep -q BEHAVIOR_CHANGED log
+test ! -e "$dir/fit.patch"
+sed 's|^oracle .*|oracle false|' snipfit.fit >broken.fit
+run 3 recover 1 broken.fit
+grep -q ORACLE_ERROR log
+sed 's|gcc CFLAGS|gcc IGNORED|' snipfit.fit >ignored.fit
+run 1 recover 1 ignored.fit --max-trials 2
+grep -q INEFFECTIVE_FLAGS log
+sed 's|gcc CFLAGS|foo-gcc CFLAGS|' snipfit.fit >missing.fit
+run 3 recover 1 missing.fit
+grep -q TRACE_INCOMPLETE log
+git diff --exit-code
+echo 'PASS: traced builds, LTO, symbol and function targeting, baseline output and negative controls'
