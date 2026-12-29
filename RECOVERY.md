@@ -66,3 +66,24 @@ stack_bytes 384
 Every reading must be a nonnegative decimal integer in the named units and at most the declared limit on both runs. Device ID must repeat. A timeout, missing or duplicate reading, wrong board, stale nonce, wrong digest, mutation of the ELF or package, or adapter failure disqualifies that trial. An adapter can lie or echo its inputs. This is a trusted-runner protocol with no remote attestation. Keep lab access restricted. Never expose a privileged runner to unreviewed code.
 
 For serial transport, call the installed executable from your adapter, for example `snipfit serial /dev/ttyUSB0 115200`, only on a **dedicated compatible controller**. Opening a serial port can reset some boards. The implementation requests 8N1 raw mode, flushes old input and sends one ASCII line `SNIPFIT/1 NONCE BOARD`. The controller must return the fields above followed by a separate `END` line within 20 seconds. It must bind the reported digest to the measured deployment using your fixture's own records. The serial command does not flash or select a firmware image. Standard board consoles do not implement this protocol. The PTY test is a protocol exercise only.
+
+## Compare timing, current and stack against the same board
+
+On a supervised fixture, add these settings to a profile with an in-budget baseline and a trusted `probe`. Keep the existing absolute limits. Choose limits and tolerance values appropriate to your product.
+
+```text
+samples 3
+growth latency_us 2
+growth current_ua 0
+growth stack_bytes 0
+```
+
+This example permits up to 2% more latency and no increase in current or stack. Each metric needs its own `limit`. Percentages are integers from 0 through 100. A zero baseline permits only zero. A `growth` line adds a baseline hardware measurement to a recovery run. Snipfit requires the same device identifier across baseline, candidate and confirmation. Run with `--hardware`. For a traced project with output checks, run the following command.
+
+```sh
+snipfit recover 10% --method guided --strict --hardware --max-trials 36
+```
+
+Each measurement calls the adapter 1–20 times (default 1), passing a fresh nonce and one-based `SNIP_SAMPLE`. Every sample must satisfy the absolute limits. The maximum per metric is compared to the maximum on the baseline, with any fractional allowance rounded down. Every passing candidate and its clean repeat must satisfy the gates. A sample failure stops that measurement. Raw probe records stay in the run directory. Do not run unreviewed code on a lab runner. Plan for flash endurance and use a controller that reuses verified images across samples.
+
+Current in microamps is distinct from power and energy. For power or energy, instrument the supply and declare limits on metrics returned by your controller, for example `power_uw` or `energy_uj`. The included simulated adapter and PTY tests exercise the protocol, with no physical measurements.

@@ -10,30 +10,29 @@ In the bundled Mini example, two functions use the same lookup table. Change eit
 
 Snipfit tries those combinations in temporary copies of your Git commit. It checks each board's budgets, runs your tests on fitting images and rebuilds the best candidate from scratch. You get a patch and a record of every attempt. Your branch stays untouched.
 
-## On main · tune already optimized firmware
+## Can you recover 10% without changing the tested behavior?
 
-Give Snipfit the Makefile, compiler and flag variables in your board profile. Add a deterministic program that runs the ELF and prints the behavior you care about. [See a complete profile](TUNING.md).
-
-```text
-tune Makefile arm-none-eabi-gcc CFLAGS LDFLAGS
-oracle ./run-vectors build/app.elf
-```
+Build the development version from source with `make`. In your firmware repository, use a [board profile](TUNING.md) with the compiler, memory limits, a deterministic test program (`oracle`) and the image you flash.
 
 ```sh
-make  # Build the development CLI in the Snipfit checkout
-# From your firmware repository with snipfit on PATH
-snipfit recover 512 --smallest --max-trials 16
+snipfit recover 10% --method guided --strict --max-trials 36
 ```
 
-The CLI records real compiler arguments, skips settings already in effect and tries GCC LTO, size flags and selected C functions. Compare symbol sizes and rejected trials in the report. When you configure an oracle, a smaller image with different output is rejected. A winner must repeat on a fresh build.
+Snipfit measures compiler flags, tries combinations around the smallest successful builds and rejects output differences or static RAM growth. It produces a reviewable patch only when every board reaches the target and the winner passes a clean rebuild. With an `image` entry, the rebuilt image must have the same SHA-256 as the winner.
 
-| Project | Baseline flash | Selected flash | Flash saved | Static RAM before → after |
+**One of five upstream builds cleared 10%.** For this comparison we asked for at least one byte back, so smaller improvements are visible too. Each target ran 36 configurations plus a clean confirmation. No firmware features were disabled.
+
+| Firmware | Original flash | Selected flash | Saved | Static RAM before → after |
 |---|---:|---:|---:|---:|
-| MicroPython minimal | 66,416 B | 64,556 B | **1,860 B (2.80%)** | 2,504 → 2,500 B |
-| Grbl | 29,738 B | 28,624 B | **1,114 B (3.75%)** | 1,633 → 1,633 B |
-| Klipper | 33,162 B | 30,214 B | **2,948 B (8.89%)** | 408 → 408 B |
+| Klipper | 33,160 B | 29,380 B | **3,780 B (11.40%)** | 408 → 408 B |
+| ArduinoISP | 4,848 B | 4,580 B | 268 B (5.53%) | 493 → 493 B |
+| Grbl | 29,738 B | 28,430 B | 1,308 B (4.40%) | 1,633 → 1,633 B |
+| MicroPython minimal | 66,416 B | 63,812 B | 2,604 B (3.92%) | 2,504 → 2,500 B |
+| StandardFirmata | 13,484 B | 13,010 B | 474 B (3.52%) | 1,016 → 1,016 B |
 
-[GitHub Actions run 52473792537](https://github.com/priiyanshuraj/snipfit/actions/runs/52473792537) at [6a54d59](https://github.com/priiyanshuraj/snipfit/commit/6a54d5961007dbd6787078d7f4e7e7170697c675) tested 16 configurations per project and repeated each winner. Checks covered MicroPython REPL arithmetic, the Grbl startup banner and Klipper’s queued startup frame. These are emulator checks. [Read the test limits and reproduce the results](BENCHMARKS.md#traced-gcc-experiments-on-optimized-upstream-builds).
+[Verified run](https://github.com/priiyanshuraj/snipfit/actions/runs/52479856314) · [Reproduction and test coverage](BENCHMARKS.md#guided-search-on-five-firmware-builds) · [Check a physical fixture](RECOVERY.md#compare-timing-current-and-stack-against-the-same-board)
+
+Klipper started at `-O2` with LTO. The same winning build saved 5.26% versus the `-Os` trial. The Arduino sketches use a pinned Uno benchmark harness. These results cover specific emulated exchanges and workloads. Verify timing, power and hardware behavior on your own boards.
 
 ## Previous preview 1.2.0-rc.1 · find candidate edits automatically
 
