@@ -5,7 +5,7 @@ set -euo pipefail
 export LC_ALL=C
 root=$PWD
 bin=$(realpath ./snipfit)
-destination=$(realpath -m "${BENCH_OUT:-.snipfit/bench}/${1:?choose grbl, micropython or klipper}")
+destination=$(realpath -m "${BENCH_OUT:-.snipfit/bench}/${1:?choose grbl, micropython, klipper, isp or firmata}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$destination"
@@ -43,7 +43,7 @@ function py/lexer.c mp_lexer_to_next
 function py/parse.c mp_parse
 build make -C ports/minimal -j2 CROSS=1 V=1
 require main
-oracle f=ports/minimal/build/firmware.elf; "$EMULATOR" "$f" "$(arm-none-eabi-nm "$f" | awk '$3=="main" {print $1}')"
+oracle "$EMULATOR" ports/minimal/build/firmware.elf
 test arm-none-eabi-size ports/minimal/build/firmware.elf && arm-none-eabi-objdump -h ports/minimal/build/firmware.elf | grep -q .text
 PROFILE
   ;;
@@ -57,22 +57,45 @@ elf out/klipper.elf
 tune Makefile avr-gcc CFLAGS CFLAGS_klipper.elf
 build make olddefconfig PYTHON=python3 && grep -qx CONFIG_MACH_atmega2560=y .config && make -j2 V=1 PYTHON=python3
 require main
-oracle "$EMULATOR" out/klipper.elf klipper
+oracle avr-objcopy -O binary -j .text -j .data out/klipper.elf klipper.bin && node "$EMULATOR" klipper.bin
 test avr-size out/klipper.elf && test -s out/klipper.elf.hex
+PROFILE
+  ;;
+isp|firmata)
+  tool=avr
+  export SKETCH="$1"
+  cat > target.fit <<'PROFILE'
+board uno 0 32256 0x800100 2048
+elf app.elf
+tune Makefile avr-gcc FLAGS FLAGS
+build make -j2
+require main
+oracle "$EMULATOR" app.elf "$SKETCH"
+test avr-size app.elf && avr-objdump -h app.elf | grep -q .text
 PROFILE
   ;;
 *) exit 2;;
 esac
-if [[ $tool == avr ]];then
+if [[ $1 == klipper ]];then
+  export EMULATOR="$work/klipper-uart.cjs"
+  cp "$root/klipper-uart.cjs" "$EMULATOR"
+  npm install --prefix "$work" --no-audit --no-fund --ignore-scripts avr8js@0.21.0
+elif [[ $tool == avr ]];then
   g++ -std=c++20 "$root/avr-uart.cpp" -o "$EMULATOR" -lsimavr -lelf
 else
   g++ -std=c++20 "$root/arm-repl.cpp" -o "$EMULATOR" -lunicorn
 fi
 git init -q source
 cd source
+if [[ $1 == isp || $1 == firmata ]];then
+  source "$root/arduino-bench.sh"
+  repo=$1
+  rev=$(git rev-parse HEAD)
+else
 git fetch --quiet --depth 1 "https://github.com/$repo.git" "$rev"
 git checkout --quiet --detach FETCH_HEAD
 test "$(git rev-parse HEAD)" = "$rev"
+fi
 "$tool-gcc" --version | head -1 | tee "$destination/compiler.txt"
 echo "$repo $(git rev-parse HEAD)"
 grep -E 'CROSS|OPT|CFLAGS|LDFLAGS|COMPILE|\.elf|CONFIG|defconfig|^LD ' "$(awk '/^tune /{print $2}' ../target.fit)" | head -80
@@ -94,6 +117,7 @@ if test -f "$dir/report.json"; then
     printf '## %s\n\n' "$repo" >> "$GITHUB_STEP_SUMMARY"
     cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
   fi
+  tail -8 "$dir/$(jq -r '.results[0].log' "$dir/report.json")" | cut -c1-200
   if test -s "$dir/fit.patch"; then
     git apply --check "$dir/fit.patch"
     cp "$dir/fit.patch" "$destination/"
@@ -101,7 +125,7 @@ if test -f "$dir/report.json"; then
   fi
   jq -e '.results[0].flash > 0 and .results[0].behavior=="reference" and .examined>1 and any(.results[];.behavior=="matched") and (.status=="NO_FIT_FOUND" or (.status=="FIT" and .results[-1].confirm and .results[-1].behavior=="matched"))' "$dir/report.json" >/dev/null || status=3
   while read -r log;do
-    echo "$log";tail -17 "$dir/$log" | cut -c1-400
+    echo "$log";grep -E "error:|undefined reference|Error:|UART0|mismatch|Invalid|invalid" "$dir/$log" | head -14 | cut -c1-300 || true; tail -8 "$dir/$log" | cut -c1-250
   done < <(jq -r '.results[]|select(.status!="PASS" and .status!="RECOVERY")|.log' "$dir/report.json" | head -3)
 fi
 if [[ $status -gt 1 ]];then exit "$status";fi
