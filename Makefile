@@ -5,7 +5,7 @@ PREFIX ?= /usr/local
 .PHONY: all install demo test clean
 all: snipfit
 
-snipfit: main.cpp image.hpp solver.hpp quick.hpp fixture.inc
+snipfit: main.cpp image.hpp solver.hpp quick.hpp discovery.hpp evidence.hpp serial.hpp fixture.inc
 	$(CXX) -std=c++20 $(CXXFLAGS) main.cpp $(LDFLAGS) -o $@
 
 fixture.inc: bundle.sh demo.fit demo.cpp demo.ld build.sh lookup.cpp vectors.cpp

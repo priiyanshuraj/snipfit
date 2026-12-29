@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "quick.hpp"
+#include "serial.hpp"
 using namespace sf;
 
 static int history(const string& path,U limit) {
@@ -23,6 +24,9 @@ int main(int argc,char** argv) try {
     vector<string> a(argv+1,argv+argc);
     if(!a.empty() && (a[0]=="--help" || a[0]=="help" || a[0]=="-h")) {
         cout<<R"(Snipfit | local firmware memory experiments
+  snipfit serial PORT BAUD    Lab adapter for a dedicated SNIPFIT/1 controller
+  snipfit discover [FILE.fit]  Preview candidates without running build commands
+  snipfit recover 32KiB [FILE.fit] [--preview] [--max-trials N]
   snipfit demo                Build the bundled virtual firmware
   snipfit [FILE.elf|DIR]      Inspect a file or discover a single ELF
   snipfit A.elf B.elf         Compare two builds
@@ -36,14 +40,33 @@ int main(int argc,char** argv) try {
   snipfit history HISTORY.txt FLASH_LIMIT
   snipfit fit PROFILE [--run] [--max-trials N] [--recover 5KiB]
                        [--method group|single|exhaustive]
+Use --hardware to run a declared lab probe. --draft-pr BASE pushes a confirmed
+patch to origin and opens a GitHub draft via gh. Neither happens by default.
+recover runs trusted project commands unless --preview is supplied.
 Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
 --run executes trusted project commands against copies of Git HEAD.
 )"; return 0;
     }
     if(a.size()==1 && a[0]=="demo") return demo();
     if(a.size()==1 && a[0]=="init") return initProfile();
+    if(a.size()==3 && a[0]=="serial") return serialProbe(a[1],number(a[2]));
+    bool automatic=!a.empty() && (a.front()=="discover" || a.front()=="recover");
+    bool discovery=automatic && a.front()=="discover";
+    if(discovery && a.size()==1 && !fs::is_regular_file("snipfit.fit")){
+        Solver scan(Profile{},"group",12,0);
+        scan.automatic=true;
+        return scan.solve(false,"");
+    }
+    U goal=0;
+    if(automatic) {
+        if(!discovery){
+            check(a.size()>1 && (goal=number(a[1]))>0,"Use recover 32KiB [FILE.fit]");
+            a.erase(a.begin()+1);
+        }
+        a.front()="fit";
+    }
     simplify(a);
-    if(a[0]=="--version") { cout<<"snipfit 1.1.0\n"; return 0; }
+    if(a[0]=="--version") { cout<<"snipfit 1.2.0-rc.1\n"; return 0; }
     if(a[0]=="check" && a.size()==7) {
         Image img(a[1]);
         U f=img.flash.span(number(a[2])),r=img.ram.span(number(a[4]));
@@ -70,17 +93,23 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
     if(a[0]=="why" && a.size()==3) return why(a[1],a[2]);
     if(a[0]=="history" && a.size()==3) return history(a[1],number(a[2]));
     if(a[0]=="fit" && a.size()>=2) {
-        string method="group"; bool execute=false; U cap=12,recover=0;
+        string method="group"; bool execute=automatic&&!discovery,hardware=false; U cap=12,recover=goal;
+        string base;
         for(size_t i=2;i<a.size();++i) {
-            if(a[i]=="--run") execute=true;
+            if(a[i]=="--run" && !automatic) execute=true;
+            else if(a[i]=="--preview" && automatic)execute=false;
+            else if(a[i]=="--hardware") hardware=true;
+            else if(a[i]=="--draft-pr" && i+1<a.size())base=a[++i];
             else if(a[i]=="--max-trials" && i+1<a.size()) cap=number(a[++i]);
             else if(a[i]=="--method" && i+1<a.size()) method=a[++i];
-            else if(a[i]=="--recover" && i+1<a.size()) recover=number(a[++i]);
+            else if(a[i]=="--recover" && !automatic && i+1<a.size()) recover=number(a[++i]);
             else throw runtime_error("Unknown or missing option: "+a[i]);
         }
         check(cap>0 && cap<=65536,"Choose 1..65536 trials");
         check(method=="group" || method=="single" || method=="exhaustive","Unknown method");
-        return Solver(Profile(a[1]),method,cap,recover).solve(execute,a[1]);
+        Solver solver(Profile(a[1]),method,cap,recover);
+        solver.automatic=automatic;solver.hardware=hardware;solver.prBase=base;
+        return solver.solve(execute,a[1]);
     }
     throw runtime_error("Invalid arguments. Try snipfit --help");
 } catch(const exception& e) { cerr<<"snipfit: "<<e.what()<<'\n'; return 3; }
