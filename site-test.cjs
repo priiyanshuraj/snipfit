@@ -35,7 +35,7 @@ async function test(browser) {
       for (const [name,pass] of Object.entries(checks)) if(!pass) { console.log(width+' scene '+i+' '+name); errors.push(width+' scene '+i+' '+name); }
     }
     await page.locator('#scroll').click();
-    await page.waitForURL('**/#benchmarks');
+    await page.waitForURL(url => url.hash === '#benchmarks', {timeout:5000});
     assert.deepEqual(await page.locator('.data b').allTextContents(), ['11.40%','5.53%','4.40%','3.92%','3.52%']);
     await page.locator('nav [href="#install"]').click();
     assert.equal(await page.locator('.terminal button').count(),3);
