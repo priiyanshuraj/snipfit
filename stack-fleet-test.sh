@@ -10,9 +10,9 @@ __attribute__((noinline)) int leaf(int n) { volatile char buf[64]; buf[0]=n; ret
 int main_task(int n) { return leaf(n)+1; }
 SRC
 mkdir build
-gcc -Os -fstack-usage -fcallgraph-info=su -c sample.c -o build/sample.o
+gcc -Os -fno-stack-protector -fstack-usage -fcallgraph-info=su -c sample.c -o build/sample.o
 printf 'reviewed\nroot\tmain_task\t4096\nexternal\tboard_read\t24\n' > policy.tsv
-"$cli" stack build --frame-limit 4096 --policy policy.tsv --json stack.json --snapshot stack.tsv
+"$cli" stack build --frame-limit 4096 --policy policy.tsv --json stack.json --snapshot stack.tsv || { cat build/sample.ci build/sample.su stack.json; exit 1; }
 grep -q '"status":"PASS"' stack.json
 grep -q '"path":\["main_task","leaf","board_read"\]' stack.json
 expect(){ local code=$1;shift;local status=0;"$@" || status=$?;test "$status" = "$code";}
@@ -49,3 +49,4 @@ grep -q 'Stack: PASS' "$tmp/fleet.html"
 grep -q 'Stack: NOT MEASURED' "$tmp/fleet.html"
 grep -q 'NO REGION LIMIT' "$tmp/fleet.html"
 echo "PASS: real GCC frames and reviewed call graph, overflow/unknown/recursion, immutable stack records, fleet dashboard"
+
