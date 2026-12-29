@@ -134,13 +134,21 @@ test -s "$dir/report.json"
 # Exercise the governance engine on the actual optimized upstream baseline and
 # confirmed candidate. Builds are in this disposable checkout, never a user tree.
 elf=$(sed -n 's/^elf //p' ../target.fit)
+# Baseline and head must use the exact packaged image measured by recovery,
+# not an incidental SDK .bin or ELF program-header padding.
+read -r _ image _ < <(grep '^image ' ../target.fit)
+snapshot_firmware() {
+  local output=$1 packaged="${elf%.elf}.bin"
+  if [[ "$image" != "$packaged" ]];then cp -- "$image" "$packaged";fi
+  "$bin" pr snapshot "$elf" --regions "$destination/regions.txt" --out "$output"
+}
 build=$(sed -n 's/^build //p' ../target.fit)
 read -r _ board fo fl ro rl < <(grep '^board ' ../target.fit)
 export SNIP_BOARD="$board"
 printf '* FLASH load %s %s 256MiB\n* RAM writable %s %s 256MiB\n' "$fo" "$fl" "$ro" "$rl" > "$destination/regions.txt"
 mkdir -p "$destination/governance"
 bash -ec "$build" > "$destination/governance/base-build.log" 2>&1
-"$bin" pr snapshot "$elf" --regions "$destination/regions.txt" --out "$destination/governance/base.tsv"
+snapshot_firmware "$destination/governance/base.tsv"
 "$bin" pr compare "$destination/governance/base.tsv" "$destination/governance/base.tsv" --json "$destination/governance/self.json"
 jq -e '.status=="PASS" and .targets[0].symbol_detail and (.targets[0].regions|length)==4' "$destination/governance/self.json"
 # Native profile recovery runs independent approved variants on already -Os/LTO
@@ -168,13 +176,19 @@ if test -s "$destination/fit.patch";then
   # Avoid stale Make objects across revisions.
   git clean -fdx -q -e .snipfit -e .config
   bash -ec "$build" > "$destination/governance/head-build.log" 2>&1
-  "$bin" pr snapshot "$elf" --regions "$destination/regions.txt" --out "$destination/governance/head.tsv"
+  snapshot_firmware "$destination/governance/head.tsv"
 else
   cp "$destination/governance/base.tsv" "$destination/governance/head.tsv"
 fi
 gov="$destination/governance"
 "$bin" pr compare "$gov/base.tsv" "$gov/head.tsv" --max-growth 256MiB --max-writable-growth 256MiB --json "$gov/report.json" --summary "$gov/summary.md"
-jq -e '.status=="PASS" and .targets[0].symbol_detail' "$gov/report.json"
+jq -e '.status=="PASS" and .targets[0].symbol_detail and .targets[0].basis=="bin"' "$gov/report.json"
+if test -s "$destination/fit.patch";then
+  jq -e --slurpfile fit "$dir/report.json" '
+    .targets[0].before == $fit[0].results[0].flash and
+    .targets[0].after == ($fit[0].results[0].flash - $fit[0].confirmed[0].flash_saved)
+  ' "$gov/report.json"
+fi
 "$bin" pr record "$gov/base.tsv" "$gov/history" baseline
 "$bin" pr record "$gov/head.tsv" "$gov/history" candidate
 "$bin" pr history "$gov/history" --out "$gov/history.html"

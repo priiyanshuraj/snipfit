@@ -43,6 +43,17 @@ set +e
 "$cli" pr record base.tsv history candidate
 test $? = 3 || exit 43
 set -e
+# AVR machine architecture must remain identical; bit 0x80 represents
+# linker relaxation rather than a different MCU. Unknown flags still fail.
+awk 'BEGIN{FS=OFS="\t"} $1=="T"{$6=83;$8=5} 1' base.tsv > avr-base.tsv
+awk 'BEGIN{FS=OFS="\t"} $1=="T"{$6=83;$8=133} 1' base.tsv > avr-relaxed.tsv
+awk 'BEGIN{FS=OFS="\t"} $1=="T"{$6=83;$8=6} 1' base.tsv > avr-other.tsv
+"$cli" pr compare avr-base.tsv avr-relaxed.tsv --json avr.json
+jq -e '.status=="PASS" and .targets[0].elf_flags_before==5 and .targets[0].elf_flags_after==133' avr.json
+set +e
+"$cli" pr compare avr-base.tsv avr-other.tsv
+test $? = 3 || exit 44
+set -e
 # Recovery runs in isolated copies and compares tested outputs. The bad recipe breaks
 # tests; the combined CRC variant removes the shared lookup table.
 git checkout -q -- demo.cpp

@@ -214,7 +214,10 @@ inline map<string,Row> load(const fs::path& p){
     check(!rows.empty(),"Empty snapshot");return rows;
 }
 inline bool compatible(const Row& a,const Row& b){
-    return a.kind==b.kind&&a.target==b.target&&a.basis==b.basis&&a.machine==b.machine&&a.bits==b.bits&&a.flags==b.flags;
+    // AVR EF_AVR_LINKRELAX_PREPARED (0x80) describes build relaxation,
+    // not the CPU/ABI. Preserve every other flag and require the same machine.
+    U mask=a.machine==EM_AVR?~U(0x80):~U(0);
+    return a.kind==b.kind&&a.target==b.target&&a.basis==b.basis&&a.machine==b.machine&&a.bits==b.bits&&(a.flags&mask)==(b.flags&mask);
 }
 inline bool regionPolicy(const Row& a,const Row& b){
     check(a.regions.size()==b.regions.size(),"Region policy changed; use the same trusted region file");
@@ -232,7 +235,7 @@ inline int compare(const fs::path& before,const fs::path& after,U growth,U write
     j<<"{\"targets\":[";
     for(auto&[id,r]:b){
         check(a.contains(id),"Target set changed: "+id);const auto& p=a.at(id);
-        check(compatible(p,r),"Incompatible targets/build formats: "+id);
+        check(compatible(p,r),"Incompatible targets/build formats: "+id+" (machine "+to_string(p.machine)+" -> "+to_string(r.machine)+", flags "+to_string(p.flags)+" -> "+to_string(r.flags)+", basis "+p.basis+" -> "+r.basis+")");
         auto delta=int64_t(r.flash)-int64_t(p.flash),wd=int64_t(r.writable)-int64_t(p.writable);
         U cap=limit;
         for(U v:{p.slot,r.slot})if(v)cap=cap?min(cap,v):v;
@@ -242,7 +245,7 @@ inline int compare(const fs::path& before,const fs::path& after,U growth,U write
         md<<"| "<<id<<" ("<<r.kind<<", "<<r.target<<", "<<r.basis<<") | "<<p.flash<<" → "<<r.flash<<" | "<<showpos<<delta<<noshowpos<<" | "<<p.writable<<" → "<<r.writable<<" | "<<(cap?to_string(cap):"—")<<" | "<<(ok?"PASS":"OVER")<<" |\n";
         if(!first)j<<',';
         first=false;
-        j<<"{\"id\":"<<json(id)<<",\"adapter\":"<<json(r.kind)<<",\"target\":"<<json(r.target)<<",\"basis\":"<<json(r.basis)<<",\"before\":"<<p.flash<<",\"after\":"<<r.flash<<",\"delta\":"<<delta<<",\"writable_before\":"<<p.writable<<",\"writable_after\":"<<r.writable<<",\"limit\":"<<cap<<",\"pass\":"<<(ok?"true":"false");
+        j<<"{\"id\":"<<json(id)<<",\"adapter\":"<<json(r.kind)<<",\"target\":"<<json(r.target)<<",\"basis\":"<<json(r.basis)<<",\"elf_flags_before\":"<<p.flags<<",\"elf_flags_after\":"<<r.flags<<",\"before\":"<<p.flash<<",\"after\":"<<r.flash<<",\"delta\":"<<delta<<",\"writable_before\":"<<p.writable<<",\"writable_after\":"<<r.writable<<",\"limit\":"<<cap<<",\"pass\":"<<(ok?"true":"false");
         j<<",\"regions\":[";
         if(!r.regions.empty()){
             detail<<"\n### "<<markdown(id)<<" region budgets\n\n| Region | Occupied span before → after | Capacity | Used bytes before → after | Status |\n|---|---:|---:|---:|---|\n";

@@ -8,9 +8,11 @@ mkdir -p "$output"
 args=(--adapter "$adapter")
 # Actual known capacities, not guessed from an arbitrary ELF. ESP-IDF's native
 # partition cap is measured automatically; its aliased RAM regions require a reviewed map.
+# ARM linker sections (e.g. .init_array) can carry SHF_WRITE in flash. Map
+# all runtime addresses to actual FLASH and SRAM rather than equating flags with RAM.
 case "$adapter" in
  zephyr|stm32cube)
-   printf '* FLASH load 0x08000000 512KiB 256MiB\n* SRAM writable 0x20000000 96KiB 256MiB\n' > "$output/regions.txt";;
+   printf '* FLASH load 0x08000000 512KiB 256MiB\n* FLASH_RUNTIME runtime 0x08000000 512KiB 256MiB\n* SRAM runtime 0x20000000 96KiB 256MiB\n' > "$output/regions.txt";;
  platformio)
    printf '* FLASH load 0 32KiB 256MiB\n* SRAM writable 0x800100 2KiB 256MiB\n' > "$output/regions.txt";;
 esac

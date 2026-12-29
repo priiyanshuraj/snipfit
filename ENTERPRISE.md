@@ -41,7 +41,7 @@ These are example board memory amounts, not default product budgets. Limit the r
 
 - `load`: physical load-address ranges of nonempty ELF PT_LOAD segments.
 - `runtime`: virtual-address ranges of all allocated ELF sections, including code in RAM.
-- `writable`: virtual-address ranges of statically allocated writable sections.
+- `writable`: virtual-address ranges of statically allocated writable sections. ELF write flags are not physical RAM designations: some ARM linker sections in flash carry SHF_WRITE. Use `runtime` regions for both flash and SRAM when mapping those layouts.
 
 Configure **all** relevant ranges in each mode used. Unmapped bytes are reported with zero capacity and fail the policy. The occupied span from each region origin and union of used bytes are checked separately, including per-PR growth. Overlapping definitions within a mode are rejected; explicitly model distinct alias address ranges rather than assuming the address map is flat. Do not claim a combined SRAM capacity for ESP32's aliased or shared banks without an accurate reviewed map. ESP-IDF app partition caps are detected from its compiled partition table. Linker and package limits remain essential.
 
@@ -54,7 +54,7 @@ snipfit pr snapshot build --regions memory-policy.txt --out head.tsv
 snipfit pr compare base.tsv head.tsv --max-growth 256 --max-writable-growth 64 --json report.json
 ```
 
-Snipfit v2 snapshots retain allocated section sizes and named function/object sizes. This provides a ranked symbol diff with matching section names, and JSON (up to 200 largest entries per target). Symbols with overlapping aliases and inlined code cannot be perfectly attributed; the deltas are diagnostic clues, not proof of source-level causation. Stripped builds still have totals but missing symbol evidence is explicitly reported. V1 snapshots can be read for total comparisons, but re-snapshot both sides for region policies and attribution.
+Snipfit v2 snapshots retain allocated section sizes and named function/object sizes. This provides a ranked symbol diff with matching section names, and JSON (up to 200 largest entries per target). Symbols with overlapping aliases and inlined code cannot be perfectly attributed; the deltas are diagnostic clues, not proof of source-level causation. Stripped builds still have totals but missing symbol evidence is explicitly reported. AVR linker-relaxation flag changes are allowed while machine/class and all other flags must match. V1 snapshots can be read for total comparisons, but re-snapshot both sides for region policies and attribution.
 
 ## Local timeline
 
