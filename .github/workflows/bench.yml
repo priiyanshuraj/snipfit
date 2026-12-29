@@ -2,8 +2,8 @@ name: Upstream firmware benchmarks
 on:
   workflow_dispatch:
   push:
-    branches: [main, tune-gcc]
-    paths: [benchmark.sh, tuning.hpp, arm-repl.cpp, avr-uart.cpp, discovery.hpp, solver.hpp, .github/workflows/bench.yml]
+    branches: [main, verified-search]
+    paths: [benchmark.sh, evidence.hpp, main.cpp, arduino.mk, arduino-bench.sh, klipper-uart.cjs, tuning.hpp, arm-repl.cpp, avr-uart.cpp, discovery.hpp, solver.hpp, .github/workflows/bench.yml]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [grbl, micropython, klipper]
+        project: [grbl, micropython, klipper, isp, firmata]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -21,7 +21,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi gcc-avr avr-libc libunicorn-dev libsimavr-dev libelf-dev python3-serial
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi gcc-avr avr-libc libunicorn-dev libsimavr-dev libelf-dev python3-serial faketime
       - name: Measure pinned upstream firmware
         run: |
           make

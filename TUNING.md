@@ -45,3 +45,28 @@ The preview shows the chosen driver and commands without executing them. Recover
 | UNSTABLE | The clean confirmation disagreed with the selected result. No patch is emitted. |
 
 **Scope.** Designed for a single firmware link per board. Absolute tool paths, wrappers that replace PATH, response files, secondary tools and multi-image builds can hide or mix calls. The trace shows driver arguments, not individual optimizer decisions. Use the existing explicit-change profiles for other build systems. Compiler settings can change performance, stack use, timing and diagnostics. Equivalent transcripts only cover the exercised cases. Logs and oracle outputs may contain private project data. Review them before sharing.
+
+## Set a percentage target and search combinations
+
+Build the development CLI from source. Use an existing trusted profile with `tune`, a deterministic `oracle` and your normal regression `test`.
+
+```sh
+snipfit recover 10% --method guided --strict --max-trials 36
+```
+
+The target is a whole percentage from 1 to 100. Snipfit rounds the required saving **up** to the nearest byte on each board. A 10% request against 33,162 bytes needs at least 3,317 bytes back. For an exploratory run, replace `10%` with `1` to record the smallest passing image even if the savings fall below 10%. When no trial qualifies, the run emits a report without a patch.
+
+Guided search starts with a combination suited to the target, measures individual flags, combines useful changes, then adds or removes one change at a time around the smallest viable builds. It ranks by total flash, breaking ties by fewer edits. It avoids combining competing size levels. There are up to 16 edit bits. The trial budget includes baseline and excludes a clean confirmation. No optimality guarantee applies.
+
+### What strict mode checks
+
+- Run the baseline oracle twice against the same ELF. Reject unstable or empty results.
+- Compare each measured candidate's stdout byte for byte against that board's reference. Reject static RAM growth even when the board has headroom.
+- Run the configured tests on fitting candidates. Rebuild the winner from a fresh snapshot and rerun its checks.
+- With `image PATH LIMIT`, compare SHA-256 of the packaged bytes between the winning build and its repeat. Without `image`, there is no package identity check. Compiler timestamps or embedded build IDs can legitimately cause a difference. Stabilize these inputs before interpreting a failure.
+
+A matching transcript is evidence for those inputs only. Supply meaningful edge cases, error paths and timing checks. A constant string or a host program that never exercises the ELF can give false confidence. Keep expected results independent of the candidate. Test real boards separately.
+
+### New report fields
+
+`recover_percent` is zero for byte goals. `confirmed[].target_bytes` is the per-board minimum saving. `strict` identifies strict runs. `results[].image_sha256` identifies the declared image when strict hashing is enabled. Look for `UNSTABLE_REFERENCE`, `BEHAVIOR_CHANGED`, `RAM_GROWTH` and `UNSTABLE`. A failing build or rejected trial cannot win. Published savings describe the winning configuration only.
