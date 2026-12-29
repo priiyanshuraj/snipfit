@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
+# Isolate fixture linker settings from make test LDFLAGS=...
+unset MAKEFLAGS MAKEOVERRIDES MFLAGS LDFLAGS CFLAGS
 bin=$PWD/snipfit
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -60,7 +62,7 @@ run() {
   shift
   "$bin" "$@" >log 2>&1 || code=$?
   cat log
-  [[ "$code" == "$want" ]]
+  if [[ "$code" != "$want" ]];then tail -20 .snipfit/*/0-host.log || true;exit 1;fi
   dir=$(sed -n 's/^Report //p' log)
 }
 run 0 discover

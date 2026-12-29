@@ -47,6 +47,10 @@ int main(int argc,char** argv)try{
         checked(uc_mem_write(u,p.p_vaddr,data.data(),data.size()));
         if(p.p_vaddr!=p.p_paddr)checked(uc_mem_write(u,p.p_paddr,data.data(),data.size()));
     }
+    uint32_t vectors[2]{};
+    checked(uc_mem_read(u,0x08000000,vectors,sizeof vectors));
+    if(vectors[0]<0x20000000 || vectors[0]>0x20020000 || !(vectors[1]&1) ||
+       vectors[1]<0x08000001 || vectors[1]>=0x08100000)throw runtime_error("Invalid initial stack or Thumb reset address");
     uc_hook hook;
     checked(uc_hook_add(u,&hook,UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,(void*)serial,nullptr,0x40000000,0x4001ffff));
     uint32_t sp=0x2001fff0;

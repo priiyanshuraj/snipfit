@@ -35,10 +35,13 @@ micropython)
 board minimal 0x08000000 1MiB 0x20000000 128KiB
 elf ports/minimal/build/firmware.elf
 tune ports/minimal/Makefile arm-none-eabi-gcc CFLAGS LDFLAGS
-gcc-link $(CFLAGS_CORTEX_M4) -nostdlib -T stm32f405.ld -Wl,-Map=$@.map,--cref,--gc-sections,--build-id=none
+native-object build/main.o
+gcc-link $(CFLAGS_CORTEX_M4) -nostdlib -T stm32f405.ld -Wl,-Map=$@.map,--cref,--gc-sections,--build-id=none,-u,main
 function py/runtime.c mp_binary_op
 function py/vm.c mp_execute_bytecode
-build make -C ports/minimal -j2 CROSS=1 V=1
+function py/lexer.c mp_lexer_to_next
+function py/parse.c mp_parse
+build make -C ports/minimal -j2 CROSS=1 V=1 && arm-none-eabi-objcopy -O binary -j .isr_vector ports/minimal/build/firmware.elf vectors.bin && test -s vectors.bin
 require main
 oracle f=ports/minimal/build/firmware.elf; "$EMULATOR" "$f" "$(arm-none-eabi-nm "$f" | awk '$3=="main" {print $1}')"
 test arm-none-eabi-size ports/minimal/build/firmware.elf && arm-none-eabi-objdump -h ports/minimal/build/firmware.elf | grep -q .text
@@ -49,10 +52,10 @@ klipper)
   rev=0d67d9c45d2dc39f8b4be7d1bb54b94b2698a2b6
   tool=avr
   cat > target.fit <<'PROFILE'
-board atmega2560 0 256KiB 0x800200 8KiB
+board atmega1284p 0 128KiB 0x800100 16KiB
 elf out/klipper.elf
 tune Makefile avr-gcc CFLAGS CFLAGS_klipper.elf
-build make olddefconfig PYTHON=python3 && make -j2 V=1 PYTHON=python3
+build echo CONFIG_MACH_atmega1284p=y >.config && make olddefconfig PYTHON=python3 && grep -qx CONFIG_MACH_atmega1284p=y .config && make -j2 V=1 PYTHON=python3
 require main
 oracle "$EMULATOR" out/klipper.elf klipper
 test avr-size out/klipper.elf && test -s out/klipper.elf.hex
@@ -73,7 +76,10 @@ test "$(git rev-parse HEAD)" = "$rev"
 "$tool-gcc" --version | head -1 | tee "$destination/compiler.txt"
 echo "$repo $(git rev-parse HEAD)"
 grep -E 'CROSS|OPT|CFLAGS|LDFLAGS|COMPILE|\.elf|CONFIG|defconfig|^LD ' "$(awk '/^tune /{print $2}' ../target.fit)" | head -80
-if [[ $1 == micropython ]]; then grep -E 'USART|UART|0x|CROSS|stdin|stdout' ports/minimal/uart_core.c || true;fi
+if [[ $1 == micropython ]]; then
+  grep -E 'isr_vector|Reset_Handler|main\(|vector_table|reset_handler' ports/minimal/main.c || true
+  grep -E '^[a-z].* (mp_binary_op|mp_execute_bytecode|mp_lexer_to_next|mp_parse)\(' py/{runtime,vm,lexer,parse}.c || true
+  grep -E 'USART|UART|0x|CROSS|stdin|stdout' ports/minimal/uart_core.c || true;fi
 "$bin" discover ../target.fit
 start=$SECONDS
 status=0

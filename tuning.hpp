@@ -42,8 +42,9 @@ struct Trace {
                 if(arg=="-E" || arg=="-S" || arg=="-M" || arg=="-MM" || arg=="-r" || arg=="-fsyntax-only")skip=true;
                 if(arg.ends_with(".c")||arg.ends_with(".cpp")||arg.ends_with(".cc")||arg.ends_with(".cxx"))source=true;
                 if(arg.ends_with(".o")||arg.ends_with(".a"))obj=true;
-                if(arg.starts_with("-O"))opt=arg;
-                else if(arg.starts_with("-flto=")) flags.insert("-flto");
+                if(arg=="-flto" || arg.starts_with("-flto=")) { flags.erase("-fno-lto");flags.insert("-flto"); }
+                else if(arg=="-fno-lto"){flags.erase("-flto");flags.insert(arg);}
+                else if(arg.starts_with("-O"))opt=arg;
                 else if(arg.starts_with("-Wl,")){
                     istringstream options(arg);string part;
                     while(getline(options,part,','))if(part=="--gc-sections"||part=="--no-gc-sections")flags.insert(part);
@@ -99,6 +100,8 @@ inline void addRecipes(Profile& p,const map<string,Trace>& base,const fs::path& 
     } else if(!seen("-fno-lto"))
         recipe("lto","-flto","-flto","Enable GCC link-time optimization at both stages");
     else notes.push_back("A compiler invocation explicitly disables LTO.");
+    if(!p.nativeObject.empty())for(auto& edit:p.edits)if(edit.group=="lto")
+        edit.to+=p.nativeObject+": private override "+p.cvar+" += -fno-lto\n";
     if(avr){
         if(!seen("-mcall-prologues") && !seen("-mno-call-prologues"))
             recipe("prologues","-mcall-prologues","","Share AVR function prologues");

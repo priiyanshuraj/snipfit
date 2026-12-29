@@ -54,7 +54,7 @@ struct Profile {
     vector<Board> boards;
     vector<Edit> edits;
     set<string> required,scan;
-    string probe,oracle,makefile,driver,cvar,lvar,gccLink;
+    string probe,oracle,makefile,driver,cvar,lvar,gccLink,nativeObject;
     vector<pair<string,string>> functions;
     map<string,U> limits;
     U seconds=120, imageLimit=0;
@@ -82,6 +82,10 @@ struct Profile {
             }
             else if(k=="oracle")oracle=v;
             else if(k=="gcc-link")gccLink=v;
+            else if(k=="native-object"){
+                nativeObject=pathName(v);
+                check(nativeObject.ends_with(".o"),"native-object needs an object path");
+            }
             else if(k=="function"){
                 string file,name;fields>>file>>name;
                 check(file.ends_with(".c") && safeName(name) && !(fields>>extra) &&
@@ -119,6 +123,7 @@ struct Profile {
             } else throw runtime_error("Unknown setting "+k);
         }
         check(!build.empty() && !test.empty() && !elf.empty() && !boards.empty(),"Need build, test, elf and board");
+        check(nativeObject.empty() || !driver.empty(),"native-object requires tune");
         check(gccLink.empty() || (!driver.empty() && cvar!=lvar),"gcc-link requires tune with distinct compile and link variables");
         check(functions.size()<=4 && (functions.empty() || !driver.empty()),"Up to four function selectors with tune");
         check(driver.empty() || (edits.empty() && scan.empty()),"Use tune separately from scan/change");

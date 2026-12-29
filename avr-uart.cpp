@@ -17,7 +17,7 @@ int main(int argc,char** argv){
     if(result<0 || dup2(STDERR_FILENO,STDOUT_FILENO)<0)return 2;
     elf_firmware_t elf{};
     if(elf_read_firmware(argv[1],&elf))return 2;
-    auto avr=avr_make_mcu_by_name(grbl?"atmega328p":"atmega2560");
+    auto avr=avr_make_mcu_by_name(grbl?"atmega328p":"atmega1284p");
     if(!avr || avr_init(avr))return 2;
     avr->frequency=16000000;
     avr_load_firmware(avr,&elf);
@@ -31,6 +31,9 @@ int main(int argc,char** argv){
         if(!grbl && bytes.size()>=5 && (unsigned char)bytes.back()==0x7e)break;
     }
     cerr<<"UART "<<bytes.size()<<" bytes at cycle "<<avr->cycle<<"\n";
+    cerr<<"PC="<<hex<<avr->pc<<" UCSR0A="<<unsigned(avr->data[0xc0])<<" UCSR0B="<<unsigned(avr->data[0xc1])<<" TX:";
+    for(unsigned char a:bytes)cerr<<" "<<int(a);
+    cerr<<"\n";
     if(grbl){
         if(bytes.find("Grbl 1.")==string::npos || !bytes.ends_with("\r\n"))return 1;
     } else if(bytes.size()<5 || bytes.size()!=(unsigned char)bytes[0] || bytes.back()!=0x7e)return 1;
