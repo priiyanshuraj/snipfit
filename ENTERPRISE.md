@@ -56,6 +56,10 @@ snipfit pr compare base.tsv head.tsv --max-growth 256 --max-writable-growth 64 -
 
 Snipfit v2 snapshots retain allocated section sizes and named function/object sizes. This provides a ranked symbol diff with matching section names, and JSON (up to 200 largest entries per target). Symbols with overlapping aliases and inlined code cannot be perfectly attributed; the deltas are diagnostic clues, not proof of source-level causation. Stripped builds still have totals but missing symbol evidence is explicitly reported. AVR linker-relaxation flag changes are allowed while machine/class and all other flags must match. V1 snapshots can be read for total comparisons, but re-snapshot both sides for region policies and attribution.
 
+## Stack evidence and multi-project fleet
+
+The Apache-2.0 core includes compiler-frame evidence and reviewed GCC call chains with fail-closed limits. Team ledgers can be aggregated into one offline searchable dashboard with latest stack status, trends, regions and symbol deltas. No account or paid service is required. [Setup and limitations](STACK.md) · [Comparison](COMPARE.md).
+
 ## Local timeline
 
 ```sh

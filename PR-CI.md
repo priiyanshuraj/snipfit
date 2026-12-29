@@ -1,6 +1,6 @@
 # Firmware size checks on every pull request
 
-Snipfit 1.6.0-dev adds a standalone C++ artifact comparison path and a GitHub composite action. Your SDK still builds the firmware. Snipfit reads its output without executing scripts or flashing hardware.
+Snipfit 1.7.0-dev adds a standalone C++ artifact comparison path and a GitHub composite action. Your SDK still builds the firmware. Snipfit reads its output without executing scripts or flashing hardware.
 
 ## Integrate in an existing build job
 
@@ -104,3 +104,7 @@ The [native workflow](.github/workflows/native.yml) builds four upstream example
 ## New: region policies, attribution and local history
 
 For policy syntax, the native test-gated variant runner, private build history and portable CI commands, see [Enterprise governance](ENTERPRISE.md).
+
+## Stack and fleet
+
+After building with compiler stack evidence, run `snipfit stack build --frame-limit 512 --json stack.json --snapshot stack.tsv`, or use the optional action inputs. Attach the report to a firmware snapshot and generate a multi-repository report; see [STACK.md](STACK.md). Keep evidence from the same build and use trusted base policy.

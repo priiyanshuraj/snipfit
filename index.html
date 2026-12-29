@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Snipfit — Make your firmware fit.</title>
-<meta name="description" content="Follow a firmware build in 3D. See how Snipfit finds smaller builds, checks their behavior and produces a patch. Measured on Klipper, MicroPython, ArduinoISP, Grbl and StandardFirmata.">
+<meta name="description" content="Open-source firmware governance: flash, RAM and compiler stack evidence on each PR, tested recovery candidates, and a private multi-project dashboard. Real upstream benchmarks.">
 <meta name="theme-color" content="#f8f9f6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23fb541b'/%3E%3Cpath d='M5 12L16 6l11 6-11 6zm0 7 4-2 7 4 7-4 4 2-11 7z' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="site.css">
@@ -13,7 +13,7 @@
 <body>
 <header><div class="wrap nav">
 <a class="brand" href="#tour"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M0 11 20 1 40 11 20 21ZM0 20 7 16.5 20 23 33 16.5 40 20 20 30ZM0 29 7 25.5 20 32 33 25.5 40 29 20 39Z"/></svg>Snipfit</a>
-<nav><a href="#walkthrough">How it works</a><a href="#benchmarks">Benchmarks</a><a href="#install">Get CLI</a><a class="git" href="https://github.com/priiyanshuraj/snipfit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .6C5.5.6.4 5.8.4 12.2c0 5.1 3.3 9.5 7.9 11.1.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.8.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.4-2.3 1.2-3.2-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11.5 11.5 0 0 1 5.9 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.9 1.2 1.9 1.2 3.2 0 4.5-2.7 5.5-5.3 5.8.5.4.8 1.1.8 2.2v3.1c0 .3.2.7.8.6 4.6-1.6 7.9-6 7.9-11.1C23.6 5.8 18.5.6 12 .6Z"/></svg>GitHub <span>↗</span></a></nav>
+<nav><a href="#walkthrough">How it works</a><a href="#benchmarks">Benchmarks</a><a class="enterprise-nav" href="#enterprise">Enterprise</a><a href="#install">Get CLI</a><a class="git" href="https://github.com/priiyanshuraj/snipfit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .6C5.5.6.4 5.8.4 12.2c0 5.1 3.3 9.5 7.9 11.1.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.8.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.4-2.3 1.2-3.2-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11.5 11.5 0 0 1 5.9 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.9 1.2 1.9 1.2 3.2 0 4.5-2.7 5.5-5.3 5.8.5.4.8 1.1.8 2.2v3.1c0 .3.2.7.8.6 4.6-1.6 7.9-6 7.9-11.1C23.6 5.8 18.5.6 12 .6Z"/></svg>GitHub <span>↗</span></a></nav>
 </div></header>
 <main>
 <section id="tour" aria-label="Scroll through the firmware walkthrough">
@@ -21,9 +21,9 @@
 <div class="stage">
 <div class="copy">
 <article>
-<div class="step"><i></i> Open source &nbsp;/&nbsp; v1.4.0-dev</div>
+<div class="step"><i></i> Open source &nbsp;/&nbsp; v1.7.0-dev</div>
 <h1>Make your<br>firmware fit<span>.</span></h1>
-<p>Running out of flash or RAM? Snipfit tries smaller builds, runs your tests and gives you a patch to review. All on your machine.</p>
+<p>Track flash, RAM and compiler stack on every PR. Find smaller builds, test candidates and review the patch. All on your machine.</p>
 <div class="actions"><a class="solid" href="#install">Get the CLI <b>↓</b></a><a class="plain" href="#benchmarks">See benchmarks ↗</a></div>
 </article>
 <article id="walkthrough">
@@ -94,25 +94,51 @@
 <div class="wrap">
 <div class="step">Benchmarks &nbsp;/&nbsp; GitHub Actions</div>
 <h2>Five builds. Every byte counted<span>.</span></h2>
-<p>We tried 36 configurations per project, then rebuilt each winner from scratch. All five matched their baseline test output without increasing static RAM. No features were switched off.</p>
-<div class="facts"><span><b>185</b> builds</span><span><b>5/5</b> clean repeats</span><span><b>1/5</b> saved at least 10%</span></div>
+<p>We explored up to 36 configurations per project and confirmed candidates with configured emulated test oracles. The figures below come from separate clean upstream rebuilds of the selected patches. Static RAM did not increase; no firmware features were switched off.</p>
+<div class="facts"><span><b>5</b> pinned upstream projects</span><span><b>5/5</b> independent rebuilds passed</span><span><b>1/5</b> saved at least 10%</span></div>
 <div class="data">
 <div class="legend"><span>Project / target</span><span>Flash before → after</span><span>Flash saved</span><span>Static RAM</span><span>Emulated checks</span></div>
-<article><h3>Klipper<small>ATmega2560</small></h3><div>33,158 → 29,378 B</div><div><b>11.40%</b> 3,780 B<i style="--bar:100%"></i></div><div>408 → 408 B</div><p>Six-byte UART startup frame and CRC.</p></article>
+<article><h3>Klipper<small>ATmega2560</small></h3><div>33,142 → 29,388 B</div><div><b>11.33%</b> 3,754 B<i style="--bar:100%"></i></div><div>408 → 408 B</div><p>Six-byte UART startup frame and CRC.</p></article>
 <article><h3>ArduinoISP<small>Uno · ATmega328P</small></h3><div>4,848 → 4,580 B</div><div><b>5.53%</b> 268 B<i style="--bar:48.51%"></i></div><div>493 → 493 B</div><p>STK500 sync, ID, parameter query, bad terminator and recovery.</p></article>
 <article><h3>Grbl<small>ATmega328P</small></h3><div>29,738 → 28,430 B</div><div><b>4.40%</b> 1,308 B<i style="--bar:38.6%"></i></div><div>1,633 → 1,633 B</div><p>Startup, parser state, positioning modes and an invalid command.</p></article>
-<article><h3>MicroPython<small>Minimal · Cortex-M4</small></h3><div>66,416 → 63,812 B</div><div><b>3.92%</b> 2,604 B<i style="--bar:34.39%"></i></div><div>2,504 → 2,500 B</div><p>54 REPL answers over 18 boots from the reset vector.</p></article>
+<article><h3>MicroPython<small>Minimal · Cortex-M4</small></h3><div>66,416 → 63,816 B</div><div><b>3.91%</b> 2,600 B<i style="--bar:34.39%"></i></div><div>2,504 → 2,500 B</div><p>54 REPL answers over 18 boots from the reset vector.</p></article>
 <article><h3>StandardFirmata<small>Uno · ATmega328P</small></h3><div>13,484 → 13,010 B</div><div><b>3.52%</b> 474 B<i style="--bar:30.88%"></i></div><div>1,016 → 1,016 B</div><p>Version, firmware identity, analog mapping and pin capabilities.</p></article>
 </div>
 <div class="method">
-<div><h3>How to read the numbers</h3><p>We asked for one byte back to capture small gains. Klipper started at <code>-O2</code> with LTO. Against its <code>-Os</code> trial, the saving was 5.26%. The Arduino sketches use a pinned Uno build harness. The bars compare percentage savings with the largest result.</p><a href="https://github.com/priiyanshuraj/snipfit/actions/runs/52481122653">Inspect the measured run ↗</a></div>
+<div><h3>How to read the numbers</h3><p>We asked for one byte back to capture small gains. Klipper started at <code>-O2</code> with LTO. In an earlier recovery run, the gain relative to its <code>-Os</code> trial was 5.26%. The Arduino sketches use a pinned Uno build harness. The bars compare percentage savings with the largest result.</p><a href="https://github.com/priiyanshuraj/snipfit/actions/runs/52511233017">Inspect the measured run ↗</a></div>
 <div><h3>What still needs a board</h3><p>These emulators cover specific inputs. Physical timing, current, peak stack use, motion and peripherals remain unverified. Use your own fixture to measure them. The scroll scenes replay recorded data and illustrate the process.</p><a href="https://github.com/priiyanshuraj/snipfit/blob/main/BENCHMARKS.md">Reproduce the benchmarks ↗</a></div>
 </div>
 </div></section>
+<section class="enterprise" id="enterprise">
+<div class="wrap">
+<div class="step">Free · Apache 2.0 · self-hostable</div>
+<h2>One view. Every board<span>.</span></h2>
+<p>Memory budgets, stack evidence and regression history for a single project or an entire firmware fleet. Use your existing CI, artifact store and private access controls.</p>
+<div class="fleet-grid">
+<div class="fleet-copy">
+<div class="feature-line"><small>01 / PR GATE</small><h3>Stop regressions before merge.</h3><p>Measure the base and candidate, enforce flash and writable limits, report regions and changed symbols. Four native SDK adapters.</p></div>
+<div class="feature-line"><small>02 / STACK</small><h3>See the cost of a call chain.</h3><p>Compiler frame reports and reviewed GCC call graphs. Enforce root budgets. Recursion, missing and unbounded evidence cannot silently pass.</p></div>
+<div class="feature-line"><small>03 / FLEET</small><h3>Know what fits across repositories.</h3><p>Searchable, offline dashboard from immutable build records. Filter targets, track trends and see stack status. No mandatory SaaS.</p></div>
+<a class="solid" href="fleet-demo.html">Open the fleet demo <b>↗</b></a>
+<a class="plain" href="https://github.com/priiyanshuraj/snipfit/blob/main/STACK.md">Stack + fleet documentation ↗</a>
+</div>
+<div class="fleet-preview"><div class="window"><span><i></i> SNIPFIT FLEET</span><small>Compiled fixture demo</small></div><iframe title="Interactive Snipfit fleet dashboard using compiled fixture data" src="fleet-demo.html" loading="lazy"></iframe></div>
+</div>
+<div class="integration-band"><strong>Native build outputs</strong><span>Zephyr</span><span>ESP-IDF</span><span>PlatformIO</span><span>STM32Cube</span><a href="https://github.com/priiyanshuraj/snipfit/actions/runs/52510825933">See verified CI ↗</a></div>
+</div></section>
+<section class="comparison wrap" id="comparison"><div class="step">Measure. Gate. Recover. Verify.</div><h2>Beyond the memory report<span>.</span></h2><p>MemBrowse and Bloaty make memory growth visible. Snipfit also attempts to recover space, with a reviewable patch and configured behavior checks. The local core is free for private and public projects.</p>
+<div class="compare-scroll"><table class="compare-table"><thead><tr><th>Workflow</th><th>Snipfit</th><th>MemBrowse</th><th>Bloaty / Puncover</th></tr></thead><tbody>
+<tr><td>Measure and explain size</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td>Enforce firmware PR limits</td><td>✓</td><td>✓</td><td>Custom CI</td></tr>
+<tr><td>Stack evidence</td><td>Compiler frames + reviewed graph</td><td>Not documented</td><td>Puncover</td></tr>
+<tr><td>Candidate optimization and patch</td><td>Guided GCC + reviewed variants</td><td>Not documented</td><td>Not documented</td></tr>
+<tr><td>History across projects</td><td>Self-hostable HTML</td><td>Mature portal</td><td>Custom</td></tr>
+<tr><td>Mandatory hosted account</td><td>No</td><td>Not for local CLI</td><td>No</td></tr>
+</tbody></table></div><p class="comparison-note">Based on published documentation, not a head-to-head performance benchmark. MemBrowse has broader centralized collaboration and linker-script integration. Stack estimates do not prove physical peak usage. <a href="https://github.com/priiyanshuraj/snipfit/blob/main/COMPARE.md">Full sourced comparison ↗</a></p></section>
 <section id="install" class="wrap">
 <div class="step">Get started &nbsp;/&nbsp; Linux · C++20 · Apache 2.0</div>
 <h2>Try it on your build<span>.</span></h2>
-<p>Build v1.4.0-dev from source for guided search and strict checks. Use Linux with Git, Make, GCC/G++ 12+ and GNU binutils. The bundled demo runs locally without a board.</p>
+<p>Build v1.7.0-dev from source for guided search, stack evidence and fleet reports. Use Linux with Git, Make, GCC/G++ 12+ and GNU binutils. The bundled demo runs locally without a board.</p>
 <div class="steps">
 <div><h3>01 &nbsp; Build and run the demo</h3><p>Install under your home directory. The demo uses x86 targets, so the numbers differ from the Cortex-M4 walkthrough.</p></div>
 <div class="terminal"><pre><code>git clone https://github.com/priiyanshuraj/snipfit.git

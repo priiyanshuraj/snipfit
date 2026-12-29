@@ -36,7 +36,16 @@ async function test(browser) {
     }
     await page.locator('#scroll').click();
     await page.waitForURL(url => url.hash === '#benchmarks', {timeout:5000});
-    assert.deepEqual(await page.locator('.data b').allTextContents(), ['11.40%','5.53%','4.40%','3.92%','3.52%']);
+    assert.deepEqual(await page.locator('.data b').allTextContents(), ['11.33%','5.53%','4.40%','3.91%','3.52%']);
+    await page.locator('#enterprise').scrollIntoViewIfNeeded();
+    assert.equal(await page.locator('#enterprise iframe').count(),1);
+    const fleet=page.frameLocator('#enterprise iframe');
+    await fleet.locator('.project').first().waitFor();
+    assert.equal(await fleet.locator('.project').count(),2);
+    await fleet.locator('#query').fill('fixture-mini');
+    assert.equal(await fleet.locator('.project:visible').count(),1);
+    await fleet.locator('#query').fill('');
+    assert.equal(await fleet.locator('.project:visible').count(),2);
     await page.locator('nav [href="#install"]').click();
     assert.equal(await page.locator('.terminal button').count(),3);
     await page.locator('footer [href="#tour"]').click();
@@ -53,6 +62,6 @@ async function test(browser) {
   assert.deepEqual(errors,[]);
 }
 (async () => {
-  const browser = await chromium.launch({channel:'chrome'});
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']} : {channel:'chrome'});
   try { await test(browser); } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

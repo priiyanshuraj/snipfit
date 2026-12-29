@@ -34,6 +34,15 @@ inputs:
   regions:
     description: Trusted region policy file (captured with the baseline build, reused on comparison)
     default: ''
+  stack-root:
+    description: Optional single-target build directory containing compiler .su and (with policy) .ci evidence; set in snapshot and compare modes
+    default: ''
+  stack-policy:
+    description: Optional trusted reviewed GCC call graph policy; captured with baseline
+    default: ''
+  stack-frame-limit:
+    description: Optional per-function frame budget in bytes; captured with baseline, 0 means no frame cap
+    default: '0'
   native-recovery-profile:
     description: Optional trusted native variant profile. Executes build and test commands; use only on trusted revisions.
     default: ''
@@ -47,6 +56,12 @@ outputs:
   report:
     description: Machine readable report path for comparison
     value: ${{ steps.measure.outputs.report }}
+  stack-report:
+    description: Stack evidence JSON (when enabled)
+    value: ${{ steps.measure.outputs.stack_report }}
+  stack-snapshot:
+    description: Stack evidence TSV (when enabled)
+    value: ${{ steps.measure.outputs.stack_snapshot }}
 runs:
   using: composite
   steps:
@@ -67,6 +82,9 @@ runs:
         LIMIT: ${{ inputs.flash-limit }}
         WRITABLE_LIMIT: ${{ inputs.writable-limit }}
         REGIONS: ${{ inputs.regions }}
+        STACK_ROOT: ${{ inputs.stack-root }}
+        STACK_POLICY: ${{ inputs.stack-policy }}
+        STACK_LIMIT: ${{ inputs.stack-frame-limit }}
         NATIVE_PROFILE: ${{ inputs.native-recovery-profile }}
         PROFILE: ${{ inputs.recovery-profile }}
         RECOVER: ${{ inputs.recover-target }}
@@ -85,6 +103,13 @@ runs:
               rm -f -- "$base.regions"
             fi
             "$cli" pr snapshot "$ROOT" "${args[@]}" --out "$base"
+            if [[ -n "$STACK_ROOT" ]]; then
+              printf '%s\n' "$STACK_LIMIT" > "$base.stack-limit"
+              if [[ -n "$STACK_POLICY" ]]; then cp -- "$STACK_POLICY" "$base.stack-policy"; else rm -f -- "$base.stack-policy"; fi
+            else
+              if [[ -n "$STACK_POLICY" || "$STACK_LIMIT" != 0 ]]; then echo "Specify stack-root to enable stack policy" >&2; exit 3; fi
+              rm -f -- "$base.stack-limit" "$base.stack-policy"
+            fi
             ;;
           compare)
             if [[ -f "$base.regions" ]]; then args+=(--regions "$base.regions"); elif [[ -n "$REGIONS" ]]; then echo "Missing baseline region policy" >&2; exit 3; fi
@@ -107,6 +132,18 @@ runs:
               echo '### Native recovery experiment (trusted revisions only)' >> "$GITHUB_STEP_SUMMARY"
               "$cli" pr optimize "$NATIVE_PROFILE" --out "$dir/recovery" --max-trials 16 || true
               echo "Recovery artifacts are in $dir/recovery; the submitted PR remains blocked." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            if [[ -f "$base.stack-limit" ]]; then
+              if [[ -z "$STACK_ROOT" ]]; then echo "Missing candidate stack-root" >&2; exit 3; fi
+              stack_args=(--frame-limit "$(cat "$base.stack-limit")")
+              if [[ -f "$base.stack-policy" ]]; then stack_args+=(--policy "$base.stack-policy"); fi
+              stack_status=0
+              "$cli" stack "$STACK_ROOT" "${stack_args[@]}" --json "$dir/stack.json" --snapshot "$dir/stack.tsv" --summary "$GITHUB_STEP_SUMMARY" || stack_status=$?
+              echo "stack_report=$dir/stack.json" >> "$GITHUB_OUTPUT"
+              echo "stack_snapshot=$dir/stack.tsv" >> "$GITHUB_OUTPUT"
+              if [[ "$stack_status" != 0 && "$status" == 0 ]]; then status=$stack_status; fi
+            elif [[ -n "$STACK_ROOT" || -n "$STACK_POLICY" || "$STACK_LIMIT" != 0 ]]; then
+              echo "Capture stack policy in snapshot mode first" >&2; exit 3
             fi
             exit "$status"
             ;;

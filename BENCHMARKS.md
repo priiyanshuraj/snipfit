@@ -1,5 +1,20 @@
 # Firmware benchmark results
 
+## Independent v1.6 rebuild and governance run
+
+[All five upstream CI jobs passed](https://github.com/priiyanshuraj/snipfit/actions/runs/52511233017). These are packaged-image measurements from a separate clean checkout of each pinned source and selected patch, rather than the isolated strict recovery run below.
+
+| Firmware | Baseline | Candidate | Saved |
+|---|---:|---:|---:|
+| Klipper | 33,142 B | 29,388 B | 3,754 B (11.33%) |
+| ArduinoISP | 4,848 B | 4,580 B | 268 B (5.53%) |
+| Grbl | 29,738 B | 28,430 B | 1,308 B (4.40%) |
+| MicroPython minimal | 66,416 B | 63,816 B | 2,600 B (3.91%) |
+| StandardFirmata | 13,484 B | 13,010 B | 474 B (3.52%) |
+
+[Native SDK CI](https://github.com/priiyanshuraj/snipfit/actions/runs/52510825933) passed Zephyr, ESP-IDF, PlatformIO and STM32Cube build-artifact tests, plus the composite action. The stack and fleet regression suite uses compiler-produced evidence and compiled fixtures, **not new physical-board measurements**. See [STACK.md](STACK.md).
+
+
 ## Guided search on five firmware builds
 
 [Recorded workflow](https://github.com/priiyanshuraj/snipfit/actions/runs/52479856314) · [Exact code](https://github.com/priiyanshuraj/snipfit/tree/bf992165c5af57119aab89c06d89b6b88a7777c3) · [Regression suite](https://github.com/priiyanshuraj/snipfit/actions/runs/52479856339)
