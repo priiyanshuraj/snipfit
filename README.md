@@ -4,13 +4,30 @@
 
 [![Firmware fit](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml/badge.svg)](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-[Product plan](PRD.md) · [Profile reference](GUIDE.md) · [Tests](test.sh)
+[Interactive 3D walkthrough](https://snipfit-cli.vercel.app) · [Product plan](PRD.md) · [Profile reference](GUIDE.md) · [Tests](test.sh)
 
-Two functions use the same lookup table. Change either one to a smaller implementation and the firmware **grows by 64 bytes**. Change both and the linker can finally throw out the table.
+In the bundled Mini example, two functions use the same lookup table. Change either one to a smaller implementation and the firmware **grows by 64 bytes**. Change both and the linker can finally throw out the table.
 
 Snipfit tries those combinations in temporary copies of your Git commit. It checks each board's budgets, runs your tests on fitting images and rebuilds the best candidate from scratch. You get a patch and a record of every attempt. Your branch stays untouched.
 
-## Run a two-board experiment
+## Try it in two commands
+
+Install the [Linux x86-64 binary](https://github.com/priiyanshuraj/snipfit/releases/tag/v1.1.0) and run the bundled example from any directory.
+
+```sh
+curl -fsSL https://snipfit-cli.vercel.app/install.sh | sh
+~/.local/bin/snipfit demo
+```
+
+The [installer](install.sh) verifies the pinned SHA-256 and installs to `~/.local/bin` without sudo. Add that folder to PATH with `export PATH="$HOME/.local/bin:$PATH"` if needed. The demo uses Git, GNU g++, binutils, diffutils, tar and coreutils in a temporary directory. No hardware or Python required.
+
+**Already have a build?** Run `snipfit build/` to inspect it or `snipfit old.elf new.elf` to compare two images. Neither runs project scripts.
+
+**Want a patch?** Run `snipfit init` at your Git root. Confirm the memory limits, build and test commands and allowed edits. Review the generated profile with `snipfit fit`. Use `snipfit run` to rebuild and test in a trusted project. Review the resulting patch before applying it.
+
+[Explore all eight combinations on a 3D board](https://snipfit-cli.vercel.app/#lab). The site replays [Cortex-M4 cross-build measurements](https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529). The local demo compiles two x86 targets, so the byte counts differ.
+
+## Build the experiment from source
 
 Linux x86-64 with Git, Make, GCC/G++ 12+ and GNU binutils. No account, device, Python runtime or model download.
 

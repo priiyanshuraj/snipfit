@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "solver.hpp"
+#include "quick.hpp"
 using namespace sf;
 
 static int history(const string& path,U limit) {
@@ -21,8 +21,14 @@ static int history(const string& path,U limit) {
 }
 int main(int argc,char** argv) try {
     vector<string> a(argv+1,argv+argc);
-    if(a.empty() || a[0]=="--help" || a[0]=="help") {
+    if(!a.empty() && (a[0]=="--help" || a[0]=="help" || a[0]=="-h")) {
         cout<<R"(Snipfit | local firmware memory experiments
+  snipfit demo                Build the bundled virtual firmware
+  snipfit [FILE.elf|DIR]      Inspect a file or discover a single ELF
+  snipfit A.elf B.elf         Compare two builds
+  snipfit init                Guided setup from an existing ELF
+  snipfit fit                 Preview snipfit.fit
+  snipfit run [FILE.fit]      Execute a trusted profile
   snipfit inspect FIRMWARE.elf
   snipfit check FIRMWARE.elf FLASH_ORIGIN LIMIT RAM_ORIGIN LIMIT --json|--text
   snipfit diff BEFORE.elf AFTER.elf
@@ -34,7 +40,10 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
 --run executes trusted project commands against copies of Git HEAD.
 )"; return 0;
     }
-    if(a[0]=="--version") { cout<<"snipfit 1.0.0\n"; return 0; }
+    if(a.size()==1 && a[0]=="demo") return demo();
+    if(a.size()==1 && a[0]=="init") return initProfile();
+    simplify(a);
+    if(a[0]=="--version") { cout<<"snipfit 1.1.0\n"; return 0; }
     if(a[0]=="check" && a.size()==7) {
         Image img(a[1]);
         U f=img.flash.span(number(a[2])),r=img.ram.span(number(a[4]));

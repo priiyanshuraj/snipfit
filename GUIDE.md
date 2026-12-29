@@ -1,5 +1,19 @@
 # Field guide
 
+## First run
+
+| Command | What happens |
+|---|---|
+| `snipfit demo` | Build and test the embedded fixture in a disposable Git repository. Use `make demo` in the source checkout to keep reports. |
+| `snipfit` | Preview `snipfit.fit` in the current directory if present, otherwise search here for a single ELF. |
+| `snipfit build/` | Inspect one .elf, or list explicit choices if several exist. Search skips hidden directories and stops at depth six or 50,000 entries. |
+| `snipfit a.elf b.elf` | Show changes from a to b. |
+| `snipfit init` | Create a single-board profile using a built image. Existing profiles are preserved. |
+| `snipfit fit` | Preview the default profile or the only .fit file in the directory. |
+| `snipfit run` | Execute the trusted profile on snapshots of the current commit. Use `snipfit run release.fit` to select another. |
+
+Run setup at the repository root. Check the suggested origins against your linker script. Supply actual product budgets, a clean build command that produces the same ELF path, and a test command. Choose tracked files and a unique single-line string for each allowed substitution. Give related edits the same group name. Press Enter at the file prompt to finish. Commit any tracked changes before executing. Untracked sources and build outputs are absent from the snapshots.
+
 ## Fast inspection
 
 Use `snipfit --help` for the command list. Numbers accept decimal bytes, 0x hex, KiB and MiB. The reader accepts little-endian ET_EXEC, static ELF32 and ELF64. Each input must be a regular file up to 256 MiB.

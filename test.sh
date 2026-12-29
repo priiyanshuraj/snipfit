@@ -33,6 +33,30 @@ SNIP_BOARD=mini sh build.sh
 mv demo.elf mini.elf
 expect 0 "$bin" inspect mini.elf
 grep -q ELF32 capture
+expect 0 "$bin" mini.elf
+expect 0 "$bin" .
+expect 0 "$bin" mini.elf mini.elf
+expect 0 "$bin" check mini.elf 0x08000000 2KiB 0x20000000 512
+expect 0 "$bin" init <<'ANSWERS'
+
+
+2KiB
+
+512
+SNIP_BOARD=mini sh build.sh && cp demo.elf mini.elf
+g++ -std=c++17 vectors.cpp demo.cpp lookup.cpp -o v && ./v
+demo.cpp
+checksum
+#define PACKET_TINY 0
+#define PACKET_TINY 1
+
+ANSWERS
+expect 3 "$bin" init
+expect 0 "$bin"
+grep -q 'Preview only' capture
+expect 0 "$bin" run
+grep -q 'No changes required' capture
+rm snipfit.fit demo.bin
 expect 0 "$bin" why demo.map fast_crc
 grep -q liblookup.a capture
 grep -q 'Reference:' capture
@@ -51,6 +75,9 @@ mv demo.elf plus.elf
 rm -f demo.bin
 expect 0 "$bin" inspect plus.elf
 grep -q ELF64 capture
+expect 3 "$bin" .
+expect 0 "$bin" demo
+grep -q "Host tests passed" capture
 expect 3 "$bin" diff mini.elf plus.elf
 head -c 40 mini.elf > invalid
 expect 3 "$bin" inspect invalid

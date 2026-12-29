@@ -5,3 +5,5 @@ snipfit
 *.map
 *.a
 *.bin
+fixture.inc
+fixture.inc.tmp

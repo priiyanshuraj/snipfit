@@ -5,8 +5,11 @@ PREFIX ?= /usr/local
 .PHONY: all install demo test clean
 all: snipfit
 
-snipfit: main.cpp image.hpp solver.hpp
+snipfit: main.cpp image.hpp solver.hpp quick.hpp fixture.inc
 	$(CXX) -std=c++20 $(CXXFLAGS) main.cpp $(LDFLAGS) -o $@
+
+fixture.inc: bundle.sh demo.fit demo.cpp demo.ld build.sh lookup.cpp vectors.cpp
+	sh bundle.sh > fixture.inc.tmp && mv fixture.inc.tmp fixture.inc
 
 install: snipfit
 	install -Dm755 snipfit "$(DESTDIR)$(PREFIX)/bin/snipfit"
@@ -18,4 +21,4 @@ test: snipfit
 	bash test.sh
 
 clean:
-	rm -f snipfit
+	rm -f snipfit fixture.inc
