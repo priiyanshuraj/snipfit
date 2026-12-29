@@ -1,0 +1,114 @@
+name: Snipfit firmware budgets
+description: Compare real firmware artifacts from two revisions and enforce byte budgets.
+branding:
+  icon: cpu
+  color: orange
+inputs:
+  mode:
+    description: snapshot or compare (capture the current build and compare against baseline)
+    default: compare
+  root:
+    description: Build output directory or firmware project root
+    default: .
+  adapter:
+    description: auto, zephyr, esp-idf, platformio, stm32cube, elf
+    default: auto
+  target:
+    description: Optional explicit board identity for a single build
+    default: ''
+  baseline:
+    description: Snapshot file, defaults to runner.temp/snipfit-base.tsv
+    default: ''
+  max-growth:
+    description: Maximum image byte increase per target
+    default: '0'
+  max-writable-growth:
+    description: Maximum writable allocated byte increase per target
+    default: '0'
+  flash-limit:
+    description: Maximum image bytes per target, 0 leaves this unset
+    default: '0'
+  writable-limit:
+    description: Maximum writable allocated bytes per target, 0 leaves this unset
+    default: '0'
+  regions:
+    description: Trusted region policy file (captured with the baseline build, reused on comparison)
+    default: ''
+  native-recovery-profile:
+    description: Optional trusted native variant profile. Executes build and test commands; use only on trusted revisions.
+    default: ''
+  recovery-profile:
+    description: Optional trusted .fit profile in the firmware checkout for a strict recovery attempt when policy fails
+    default: ''
+  recover-target:
+    description: Bytes or percent to recover when recovery-profile is supplied
+    default: '10%'
+outputs:
+  report:
+    description: Machine readable report path for comparison
+    value: ${{ steps.measure.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Compile Snipfit
+      shell: bash
+      run: make -C "$GITHUB_ACTION_PATH" -j2
+    - name: Snapshot or compare firmware
+      id: measure
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        ROOT: ${{ inputs.root }}
+        ADAPTER: ${{ inputs.adapter }}
+        TARGET: ${{ inputs.target }}
+        BASE: ${{ inputs.baseline }}
+        GROWTH: ${{ inputs.max-growth }}
+        WRITABLE_GROWTH: ${{ inputs.max-writable-growth }}
+        LIMIT: ${{ inputs.flash-limit }}
+        WRITABLE_LIMIT: ${{ inputs.writable-limit }}
+        REGIONS: ${{ inputs.regions }}
+        NATIVE_PROFILE: ${{ inputs.native-recovery-profile }}
+        PROFILE: ${{ inputs.recovery-profile }}
+        RECOVER: ${{ inputs.recover-target }}
+      run: |
+        set -euo pipefail
+        cli="$GITHUB_ACTION_PATH/snipfit"
+        base="${BASE:-$RUNNER_TEMP/snipfit-base.tsv}"
+        args=(--adapter "$ADAPTER")
+        if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); fi
+        case "$MODE" in
+          snapshot)
+            if [[ -n "$REGIONS" ]]; then
+              cp -- "$REGIONS" "$base.regions"
+              args+=(--regions "$base.regions")
+            else
+              rm -f -- "$base.regions"
+            fi
+            "$cli" pr snapshot "$ROOT" "${args[@]}" --out "$base"
+            ;;
+          compare)
+            if [[ -f "$base.regions" ]]; then args+=(--regions "$base.regions"); elif [[ -n "$REGIONS" ]]; then echo "Missing baseline region policy" >&2; exit 3; fi
+            dir=$(mktemp -d "$RUNNER_TEMP/snipfit-pr.XXXXXXXX")
+            "$cli" pr snapshot "$ROOT" "${args[@]}" --out "$dir/head.tsv"
+            echo "report=$dir/report.json" >> "$GITHUB_OUTPUT"
+            status=0
+            "$cli" pr compare "$base" "$dir/head.tsv" --max-growth "$GROWTH" --max-writable-growth "$WRITABLE_GROWTH" --flash-limit "$LIMIT" --writable-limit "$WRITABLE_LIMIT" --summary "$GITHUB_STEP_SUMMARY" --json "$dir/report.json" || status=$?
+            # A recovery is an opt-in experiment. Keep the actual PR blocked
+            # until its submitted firmware passes the size policy.
+            if [[ "$status" == 1 && -n "$PROFILE" ]]; then
+              echo '### Optional recovery experiment' >> "$GITHUB_STEP_SUMMARY"
+              if "$cli" recover "$RECOVER" "$PROFILE" --method guided --strict --max-trials 36; then
+                echo 'A candidate passed its configured tests. Review .snipfit/ and re-run CI with the patch applied.' >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo 'No confirmed recovery. Review the trial logs.' >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+            if [[ "$status" == 1 && -n "$NATIVE_PROFILE" ]]; then
+              echo '### Native recovery experiment (trusted revisions only)' >> "$GITHUB_STEP_SUMMARY"
+              "$cli" pr optimize "$NATIVE_PROFILE" --out "$dir/recovery" --max-trials 16 || true
+              echo "Recovery artifacts are in $dir/recovery; the submitted PR remains blocked." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$status"
+            ;;
+          *) echo 'Unknown Snipfit action mode' >&2; exit 3;;
+        esac

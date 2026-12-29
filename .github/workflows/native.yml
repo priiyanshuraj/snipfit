@@ -1,0 +1,174 @@
+name: Native firmware PR checks
+on:
+  workflow_dispatch:
+  push:
+    paths: [pr-detail.hpp, pr-history.hpp, pr-optimize.hpp, pr.hpp, action.yml, native-test.sh, cube-build.sh, .github/workflows/native.yml]
+permissions:
+  contents: read
+jobs:
+  zephyr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: zephyrproject-rtos/zephyr
+          ref: v4.1.0
+          path: zephyr
+          persist-credentials: false
+      - uses: zephyrproject-rtos/action-zephyr-setup@be8136a8bba01580485d98b7ad2d32477c36a49a
+        with:
+          app-path: zephyr
+          toolchains: arm-zephyr-eabi
+          sdk-version: 0.17.0
+      - name: Build Zephyr hello_world twice
+        run: |
+          set -euxo pipefail
+          make -j2
+          app="$GITHUB_WORKSPACE/zephyr/samples/hello_world"
+          build="$RUNNER_TEMP/zephyr-build"
+          evidence="$RUNNER_TEMP/evidence"
+          printf 'CONFIG_SIZE_OPTIMIZATIONS=y\n' > "$RUNNER_TEMP/opt.conf"
+          west build -p always -b nucleo_f401re -d "$build" "$app" -- -DEXTRA_CONF_FILE="$RUNNER_TEMP/opt.conf"
+          bash native-test.sh "$build" zephyr "$evidence" baseline
+          printf 'CONFIG_SPEED_OPTIMIZATIONS=y\n' > "$RUNNER_TEMP/opt.conf"
+          west build -p always -b nucleo_f401re -d "$build" "$app" -- -DEXTRA_CONF_FILE="$RUNNER_TEMP/opt.conf"
+          bash native-test.sh "$build" zephyr "$evidence"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zephyr-results
+          path: ${{ runner.temp }}/evidence
+  esp-idf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build ESP-IDF v5.4.2 hello_world for ESP32-C3 twice
+        run: |
+          set -euxo pipefail
+          make -j2
+          mkdir -p "$RUNNER_TEMP/idf"
+          docker run --rm -v "$RUNNER_TEMP/idf:/work" espressif/idf:v5.4.2 bash -ec '
+            cp -r "$IDF_PATH/examples/get-started/hello_world/." /work/
+            cd /work
+            printf "CONFIG_COMPILER_OPTIMIZATION_SIZE=y\n" > sdkconfig.defaults
+            idf.py set-target esp32c3
+            idf.py build'
+          bash native-test.sh "$RUNNER_TEMP/idf/build" esp-idf "$RUNNER_TEMP/evidence" baseline
+          docker run --rm -v "$RUNNER_TEMP/idf:/work" espressif/idf:v5.4.2 bash -ec '
+            cd /work
+            rm -rf build sdkconfig sdkconfig.old
+            printf "CONFIG_COMPILER_OPTIMIZATION_PERF=y\n" > sdkconfig.defaults
+            idf.py set-target esp32c3
+            idf.py build'
+          bash native-test.sh "$RUNNER_TEMP/idf/build" esp-idf "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: esp-idf-results
+          path: ${{ runner.temp }}/evidence
+  platformio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build upstream ArduinoISP with PlatformIO
+        run: |
+          set -euxo pipefail
+          make -j2
+          python3 -m venv "$RUNNER_TEMP/pio"
+          "$RUNNER_TEMP/pio/bin/pip" install platformio==6.1.18
+          git init -q "$RUNNER_TEMP/examples"
+          git -C "$RUNNER_TEMP/examples" fetch --depth 1 https://github.com/arduino/arduino-examples.git 50b66a3ce1e4e5e69cd96d3af5ca41a3383b311a
+          git -C "$RUNNER_TEMP/examples" checkout --detach FETCH_HEAD
+          work="$RUNNER_TEMP/project"
+          mkdir -p "$work/src"
+          cp "$(find "$RUNNER_TEMP/examples" -name ArduinoISP.ino -print -quit)" "$work/src/ArduinoISP.ino"
+          cd "$work"
+          printf '[env:uno]\nplatform = atmelavr@5.1.0\nboard = uno\nframework = arduino\nbuild_unflags = -Os\nbuild_flags = -Os\n' > platformio.ini
+          "$RUNNER_TEMP/pio/bin/pio" run
+          cd "$GITHUB_WORKSPACE"
+          bash native-test.sh "$work/.pio/build" platformio "$RUNNER_TEMP/evidence" baseline
+          cd "$work"
+          sed -i 's/build_flags = -Os/build_flags = -O2/' platformio.ini
+          "$RUNNER_TEMP/pio/bin/pio" run -t clean
+          "$RUNNER_TEMP/pio/bin/pio" run
+          cd "$GITHUB_WORKSPACE"
+          bash native-test.sh "$work/.pio/build" platformio "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: platformio-results
+          path: ${{ runner.temp }}/evidence
+  stm32cube:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Arm toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Build STM32CubeF4 GPIO_IOToggle example
+        run: |
+          set -euxo pipefail
+          make -j2
+          cube="$RUNNER_TEMP/cube"
+          git clone --depth 1 --branch v1.28.0 https://github.com/STMicroelectronics/STM32CubeF4.git "$cube"
+          git -C "$cube" submodule update --init --depth 1 Drivers/STM32F4xx_HAL_Driver Drivers/CMSIS/Device/ST/STM32F4xx Drivers/BSP/STM32F4xx-Nucleo
+          bash cube-build.sh "$cube" -Os "$RUNNER_TEMP/Debug"
+          bash native-test.sh "$RUNNER_TEMP/Debug" stm32cube "$RUNNER_TEMP/evidence" baseline
+          bash cube-build.sh "$cube" -O2 "$RUNNER_TEMP/Debug"
+          bash native-test.sh "$RUNNER_TEMP/Debug" stm32cube "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: stm32cube-results
+          path: ${{ runner.temp }}/evidence
+  action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Create a baseline firmware image
+        run: |
+          SNIP_BOARD=mini bash build.sh
+          mkdir -p "$RUNNER_TEMP/firmware/zephyr"
+          cp demo.elf "$RUNNER_TEMP/firmware/zephyr/zephyr.elf"
+          cp demo.bin "$RUNNER_TEMP/firmware/zephyr/zephyr.bin"
+          printf 'CONFIG_BOARD="fixture"\n' > "$RUNNER_TEMP/firmware/zephyr/.config"
+          printf '* FLASH load 0x08000000 16KiB 0\n* RAM writable 0x20000000 4KiB 0\n' > "$RUNNER_TEMP/region-policy.txt"
+      - uses: ./
+        with:
+          mode: snapshot
+          root: ${{ runner.temp }}/firmware
+          regions: ${{ runner.temp }}/region-policy.txt
+      - uses: ./
+        with:
+          root: ${{ runner.temp }}/firmware
+      - name: Simulate a larger packaged artifact
+        run: printf 'regression' >> "$RUNNER_TEMP/firmware/zephyr/zephyr.bin"
+      - uses: ./
+        id: rejected
+        continue-on-error: true
+        with:
+          root: ${{ runner.temp }}/firmware
+      - name: Check failure and output report
+        env:
+          OUTCOME: ${{ steps.rejected.outcome }}
+          REPORT: ${{ steps.rejected.outputs.report }}
+        run: |
+          test "$OUTCOME" = failure
+          jq -e '.status=="OVER" and .targets[0].delta==10 and (.targets[0].regions|length)==4' "$REPORT"

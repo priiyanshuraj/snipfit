@@ -17,6 +17,7 @@ jobs:
       - name: Build and test
         run: |
           make test LDFLAGS="-static -s"
+          node mcp-test.cjs
           make demo
       - name: Cortex-M4 cross-link and host vectors
         run: |
