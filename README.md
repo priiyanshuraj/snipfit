@@ -4,7 +4,7 @@
 
 [![Firmware fit](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml/badge.svg)](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-[Interactive 3D walkthrough](https://snipfit-cli.vercel.app) · [Product plan](PRD.md) · [Profile reference](GUIDE.md) · [Tests](test.sh)
+[3D walkthrough](https://snipfit-cli.vercel.app) · [Product plan](PRD.md) · [Profile reference](GUIDE.md) · [Tests](test.sh)
 
 In the bundled Mini example, two functions use the same lookup table. Change either one to a smaller implementation and the firmware **grows by 64 bytes**. Change both and the linker can finally throw out the table.
 
@@ -25,7 +25,7 @@ The [installer](install.sh) verifies the pinned SHA-256 and installs to `~/.loca
 
 **Want a patch?** Run `snipfit init` at your Git root. Confirm the memory limits, build and test commands and allowed edits. Review the generated profile with `snipfit fit`. Use `snipfit run` to rebuild and test in a trusted project. Review the resulting patch before applying it.
 
-[Explore all eight combinations on a 3D board](https://snipfit-cli.vercel.app/#lab). The site replays [Cortex-M4 cross-build measurements](https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529). The local demo compiles two x86 targets, so the byte counts differ.
+[Scroll through all eight builds in 3D](https://snipfit-cli.vercel.app/). The site replays [Cortex-M4 cross-build measurements](https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529). The local demo compiles two x86 targets, so the byte counts differ.
 
 ## Build the experiment from source
 
