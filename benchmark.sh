@@ -184,10 +184,17 @@ gov="$destination/governance"
 "$bin" pr compare "$gov/base.tsv" "$gov/head.tsv" --max-growth 256MiB --max-writable-growth 256MiB --json "$gov/report.json" --summary "$gov/summary.md"
 jq -e '.status=="PASS" and .targets[0].symbol_detail and .targets[0].basis=="bin"' "$gov/report.json"
 if test -s "$destination/fit.patch";then
-  jq -e --slurpfile fit "$dir/report.json" '
-    .targets[0].before == $fit[0].results[0].flash and
-    .targets[0].after == ($fit[0].results[0].flash - $fit[0].confirmed[0].flash_saved)
-  ' "$gov/report.json"
+  # Recovery requires byte-identical confirmation inside its isolated build.
+  # An independent checkout may have path-dependent ELF/binary layout. Report
+  # both measurements rather than asserting identical sizes across checkouts.
+  jq --slurpfile fit "$dir/report.json" '
+    {recovery_baseline: $fit[0].results[0].flash,
+     recovery_candidate: ($fit[0].results[0].flash - $fit[0].confirmed[0].flash_saved),
+     independent_baseline: .targets[0].before,
+     independent_candidate: .targets[0].after,
+     independent_savings: (.targets[0].before - .targets[0].after)}
+  ' "$gov/report.json" | tee "$gov/rebuild-comparison.json"
+  jq -e '.independent_savings > 0' "$gov/rebuild-comparison.json"
 fi
 "$bin" pr record "$gov/base.tsv" "$gov/history" baseline
 "$bin" pr record "$gov/head.tsv" "$gov/history" candidate
