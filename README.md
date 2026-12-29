@@ -10,7 +10,29 @@ In the bundled Mini example, two functions use the same lookup table. Change eit
 
 Snipfit tries those combinations in temporary copies of your Git commit. It checks each board's budgets, runs your tests on fitting images and rebuilds the best candidate from scratch. You get a patch and a record of every attempt. Your branch stays untouched.
 
-## Try it in two commands
+## Preview 1.2.0-rc.1 · find candidate edits automatically
+
+```sh
+curl -fsSL https://snipfit-cli.vercel.app/preview.sh | sh
+~/.local/bin/snipfit-rc discover
+```
+
+Run discovery from a clean Git root. It reads the commit and prints candidate compiler and build settings. No build scripts run during discovery. Create a board profile with `snipfit-rc init` once, or use an existing one.
+
+```sh
+snipfit-rc recover 32KiB --preview
+snipfit-rc recover 32KiB
+```
+
+Recovery rebuilds a trusted project and runs the configured tests. A 32 KiB request means measured flash savings on every configured board. Nothing is pushed unless you explicitly pass `--draft-pr BASE`. Lab probes require both a configured adapter and `--hardware`. The preview installs alongside the stable binary.
+
+[Discovery rules and lab protocol](RECOVERY.md) · [Reproduce the benchmarks](BENCHMARKS.md)
+
+[Upstream results](https://github.com/priiyanshuraj/snipfit/actions/runs/52468806440) · Grbl saved 672 B of flash on a clean rebuild. MicroPython minimal showed no change across eight configurations. Both experiments checked cross-compiled artifacts only.
+
+For the source archive, run `git init && git add . && git -c user.name=local -c user.email=local@example.invalid commit -m baseline` in a freshly extracted directory, then `make && ./snipfit recover 512 auto.fit`. This example finds two existing compact implementations from source. Profiles use the clean Git commit, never uncommitted edits.
+
+## Try the stable version in two commands
 
 Install the [Linux x86-64 binary](https://github.com/priiyanshuraj/snipfit/releases/tag/v1.1.0) and run the bundled example from any directory.
 

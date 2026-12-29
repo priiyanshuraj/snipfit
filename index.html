@@ -143,12 +143,23 @@ figure{flex:1;margin:0 -5%}.topline{display:none}
 <div class="end">
 <div><div class="step">Snipfit 1.1.0 / Linux x86-64</div><h2>Try it on<br><em>your build.</em></h2>
 <p>Start with the bundled two-board demo. Then point Snipfit at your own build folder. Your source stays on your machine.</p>
-<div class="links"><a href="https://github.com/priiyanshuraj/snipfit/releases/tag/v1.1.0">Binary + checksum ↗</a><a href="https://github.com/priiyanshuraj/snipfit/blob/main/GUIDE.md">Field guide ↗</a></div></div>
+<div class="links"><a href="https://github.com/priiyanshuraj/snipfit/releases/tag/v1.1.0">Binary + checksum ↗</a><a href="https://github.com/priiyanshuraj/snipfit/blob/main/GUIDE.md">Field guide ↗</a><a href="#preview">Try 1.2 preview ↓</a></div></div>
 <div class="terminal">
 <div class="block"><small>01 / Install without sudo</small><div class="row"><code>curl -fsSL https://snipfit-cli.vercel.app/install.sh | sh</code><button>Copy</button></div></div>
 <div class="block"><small>02 / Run the bundled demo</small><div class="row"><code>~/.local/bin/snipfit demo</code><button>Copy</button></div></div>
 <div class="block"><small>03 / Inspect your own firmware</small><div class="row"><code>~/.local/bin/snipfit build/</code><button>Copy</button></div></div>
 </div></div>
+<div id="preview" style="border-top:1px solid #30384a;padding:48px 0;scroll-margin-top:12px">
+<div class="step">Preview · 1.2.0-rc.1 · Linux x86-64</div>
+<h3 style="font-size:clamp(30px,4vw,60px);letter-spacing:-.055em;margin:20px 0">Find edits worth testing.</h3>
+<p style="max-width:48em;margin-bottom:24px">Start with a clean Git checkout. Discover compiler settings without running a build. Then define your board limits and tests with <code>snipfit-rc init</code>. The preview installs alongside the stable CLI.</p>
+<div class="terminal">
+<div class="block"><small>Install the preview</small><div class="row"><code>curl -fsSL https://snipfit-cli.vercel.app/preview.sh | sh</code><button>Copy</button></div></div>
+<div class="block"><small>Scan your project</small><div class="row"><code>~/.local/bin/snipfit-rc discover</code><button>Copy</button></div></div>
+<div class="block"><small>Preview a recovery plan after setup</small><div class="row"><code>~/.local/bin/snipfit-rc recover 32KiB --preview</code><button>Copy</button></div></div>
+</div>
+<div class="links"><a href="/snipfit-1.2.0-rc.1-source.tar.gz">Source archive ↓</a><a href="/RECOVERY.md">Lab and recovery guide ↗</a><a href="/BENCHMARKS.md">Benchmark notes ↗</a><a href="/eigen-report.json">Measured results ↗</a></div>
+</div>
 <div class="notes">
 <div><h3>What you just saw</h3><p>These are recorded measurements from a Cortex-M4 cross-build. The 3D shapes illustrate the build process. No hardware ran in this browser. The desktop demo builds x86 targets, so its numbers differ.</p><div class="links"><a href="https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529">See all eight builds ↗</a></div></div>
 <div><h3>What you need</h3><p>Inspect a static little-endian ELF32 or ELF64 with one flash and one RAM region. The demo also needs Git, GNU g++, binutils, diffutils, tar and coreutils. Add ~/.local/bin to your PATH to use the short commands.</p><div class="links"><a href="https://github.com/priiyanshuraj/snipfit/blob/main/README.md">Build from source ↗</a></div></div>

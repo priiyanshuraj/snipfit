@@ -1,5 +1,7 @@
 # Field guide
 
+For the recovery preview, read [RECOVERY.md](RECOVERY.md) and [BENCHMARKS.md](BENCHMARKS.md).
+
 ## First run
 
 | Command | What happens |
