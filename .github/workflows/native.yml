@@ -17,18 +17,18 @@ jobs:
         with:
           repository: zephyrproject-rtos/zephyr
           ref: v4.1.0
-          path: upstream/zephyr
+          path: zephyr
           persist-credentials: false
       - uses: zephyrproject-rtos/action-zephyr-setup@be8136a8bba01580485d98b7ad2d32477c36a49a
         with:
-          app-path: upstream/zephyr
+          app-path: zephyr
           toolchains: arm-zephyr-eabi
           sdk-version: 0.17.0
       - name: Build Zephyr hello_world twice
         run: |
           set -euxo pipefail
           make -j2
-          app="$GITHUB_WORKSPACE/upstream/zephyr/samples/hello_world"
+          app="$GITHUB_WORKSPACE/zephyr/samples/hello_world"
           build="$RUNNER_TEMP/zephyr-build"
           evidence="$RUNNER_TEMP/evidence"
           printf 'CONFIG_SPEED_OPTIMIZATIONS=y\n' > "$RUNNER_TEMP/opt.conf"
