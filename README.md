@@ -71,7 +71,7 @@ The [installer](install.sh) verifies the pinned SHA-256 and installs to `~/.loca
 
 **Want a patch?** Run `snipfit init` at your Git root. Confirm the memory limits, build and test commands and allowed edits. Review the generated profile with `snipfit fit`. Use `snipfit run` to rebuild and test in a trusted project. Review the resulting patch before applying it.
 
-[Scroll through all eight builds in 3D](https://snipfit-cli.vercel.app/). The site replays [Cortex-M4 cross-build measurements](https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529). The local demo compiles two x86 targets, so the byte counts differ.
+[Follow the 3D walkthrough and see all five firmware benchmarks](https://snipfit-cli.vercel.app/). The site shows [five measured builds](https://github.com/priiyanshuraj/snipfit/actions/runs/52481122653) alongside [Cortex-M4 cross-build measurements](https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529). The local demo compiles two x86 targets, so the byte counts differ.
 
 ## Build the experiment from source
 

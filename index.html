@@ -2,172 +2,140 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f6f7f9">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Snipfit — Make your firmware fit.</title>
-<meta name="description" content="Follow an oversized Cortex-M4 build from a failed budget check to a tested patch. Snipfit is a local, open-source C++ CLI for flash and RAM budgets.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%232a4bff' d='M0 12 20 1 40 12 20 23ZM0 21 7 17 20 24 33 17 40 21 20 32ZM0 30 7 26 20 33 33 26 40 30 20 40Z'/%3E%3C/svg%3E">
-<style>
-*{box-sizing:border-box}html{--ink:#0e1422;--muted:#4a5366;--blue:#2448fa;--red:#cc421e;--good:#007b58;--line:#cfd4de;--paper:#f6f7f9;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;background:var(--paper);color:var(--ink);font:16px Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased}
-body,h1,h2,h3,p,figure{margin:0}a{color:inherit;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:5px}a:focus-visible,button:focus-visible{outline:3px solid #ed754a;outline-offset:4px}
-.wrap{width:min(88%,1510px);margin:auto}
-header,footer,.row,nav,.brand,.gauge,.bottom,.topline{display:flex;align-items:center;justify-content:space-between}
-header{height:clamp(68px,9svh,94px);border-bottom:1px solid var(--line)}
-.brand{font-size:26px;letter-spacing:-1.6px;font-weight:700;gap:10px}.brand svg{width:35px;color:var(--blue)}
-nav{gap:31px;font-size:14px;font-weight:600;letter-spacing:-.35px}.pill{padding:12px 18px;background:var(--ink);border-radius:30px;color:white}.pill:hover{background:var(--blue);text-decoration:none}
-.mono,.callout,.step,.tag,.gauge,.bottom,.topline,small{font:500 12px/1.4 var(--mono);letter-spacing:.6px;text-transform:uppercase}
-#tour{height:600svh;position:relative}
-.frame{height:100svh;position:sticky;top:0;isolation:isolate;display:flex;flex-direction:column;overflow:hidden}
-.frame:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(#b8c2da 0.76px,transparent 1px) 50% 50% / 20px 20px;mask-image:radial-gradient(ellipse 48% 65% at 74% 48%,black,transparent)}
-.stage{display:grid;position:relative;grid-template-columns:43% 57%;align-items:center;flex:1;min-height:0}
-.copy{position:relative;z-index:1}.step{color:var(--blue);display:flex;align-items:center;gap:11px;letter-spacing:1.4px;font-weight:bold}
-.step:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%;box-shadow:0 0 0 4px #254aff12}
-h1,h2{font-weight:600;font-size:clamp(54px,6.05vw,110px);line-height:.974;letter-spacing:-.075em;margin:26px 0}
-h1{font-size:clamp(63px,7.12vw,125px)}em{color:var(--blue);font-style:normal}
-p{color:var(--muted);line-height:1.52;font-size:clamp(17px,1.37vw,23px);letter-spacing:-.022em;max-width:24em}
-.callout{margin-top:29px;display:flex;gap:10px;align-items:center;letter-spacing:.1px;text-transform:none;font-size:13px}
-.callout:before{content:"";height:1px;width:24px;background:currentColor}
-[hidden]{display:none!important}
-figure{position:relative;align-self:stretch;margin:0 -4% 0 -3%;min-width:0}
-canvas{position:absolute;inset:0;width:100%;height:100%}
-.topline{position:absolute;left:6%;right:3%;top:6%;color:#606d85;font-size:11px;letter-spacing:1px}
-.topline:before,.topline:after{content:"+";font-size:17px;color:#8a95ac}
-.readout{display:grid;grid-template-columns:1.05fr 1fr 1fr;gap:5vw;border-block:1px solid var(--line);padding:clamp(15px,2.55svh,32px) 0;align-items:center}
-.tag{display:flex;align-items:center;gap:9px;color:var(--red);font-weight:600}.tag:before{content:"";width:8px;height:8px;background:currentColor}
-#caption{font-size:14px;letter-spacing:-.2px;margin-top:6px;color:var(--muted)}
-.gauge{font-size:13px}.gauge b{font-weight:500}.gauge strong{color:var(--red)}.gauge span{color:#667189;letter-spacing:0}.track{height:8px;background:#dce1ec;margin-top:10px;mask-image:repeating-linear-gradient(90deg,#000 0,#000 calc(2.5% - 2px),transparent calc(2.5% - 2px),transparent 2.5%)}.track i{display:block;height:100%;background:#ff6338;transition:width .35s}.ok strong,.tag.ok{color:var(--good)}.ok i{background:#0ba881}
-.bottom{height:clamp(56px,8.5svh,80px);gap:26px;color:var(--muted);font-size:11px;letter-spacing:1px}
-#scroll{color:var(--ink);display:flex;align-items:center;gap:10px}#scroll b{font-size:19px;color:var(--blue)}.ticks{display:flex;gap:6px;flex:1;max-width:320px}.ticks i{width:100%;background:#d9deea;height:3px}.ticks i.done{background:var(--blue)}
-#install{background:#0a0f1c;color:#fff;padding:8vw 0 0;position:relative}
-#install .step{color:#9faeff}#install em{color:#91a4ff}
-.end{display:grid;grid-template-columns:44% 54%;gap:2%;align-items:center;padding-bottom:6vw}
-#install p{color:#b5bfd4;font-size:17px;max-width:25em}
-.terminal{background:#131b2d;border:1px solid #344059;border-radius:18px;overflow:hidden;min-width:0}
-.block{padding:24px;border-bottom:1px solid #344059}.block:last-child{border:none}
-small{color:#a5b5d8}code{font:14px/1.75 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
-.row{gap:10px;margin-top:12px}.row code{color:#fff}.row code:before{content:"$ ";color:#8ea1ff}
-button{background:none;font:12px var(--mono);cursor:pointer;color:white;border:1px solid #56607a;padding:8px 11px;border-radius:6px}button:hover{background:#273453}
-#install .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:6vw;border-top:1px solid #30384a;padding:4vw 0 6vw}
-.notes h3{font-size:21px;letter-spacing:-.8px;margin-bottom:13px}#install .notes p{font-size:15px;line-height:1.65}
-.links{display:flex;gap:22px;flex-wrap:wrap;margin-top:30px;font-size:15px}.links a{color:#b0bcff}
-footer{border-top:1px solid #30384a;padding:27px 0;gap:17px;flex-wrap:wrap;font-size:13px;color:#bbc3d7}
-@media(max-width:1050px){.wrap{width:92%}h2{font-size:5.9vw}h1{font-size:7.1vw}.callout{font-size:12px}.readout{gap:3vw}.topline{top:4%}.step,.gauge,.tag{font-size:11px}.bottom{gap:14px}.notes{gap:4vw}}
-@media(max-width:760px),(max-aspect-ratio:4/5){
-.wrap{width:89%}header{height:7.4svh;min-height:48px;max-height:74px}.brand{font-size:21px;gap:7px}.brand svg{width:26px}
-nav{font-size:12px;gap:16px}nav a:first-child{display:none}.pill{padding:9px 13px}
-.stage{display:flex;flex-direction:column;align-items:stretch;padding-top:3.7svh}
-.copy{min-height:30svh}.step{font-size:10px;letter-spacing:1px}.step:before{width:6px;height:6px}
-h1,h2{font-size:min(12.5vw,6.55svh);line-height:.99;margin:1.75svh 0;letter-spacing:-.067em}
-h1 br.first{display:none}p{font-size:clamp(14px,1.93svh,19px);line-height:1.44;max-width:32em}
-.callout{margin-top:1.4svh;font-size:11px}.callout:before{width:15px}
-figure{flex:1;margin:0 -5%}.topline{display:none}
-.frame:before{mask-image:radial-gradient(ellipse 80% 37% at 50% 62%,black,transparent)}
-.readout{grid-template-columns:1fr 1fr;gap:1.4svh 6vw;padding:1.7svh 0}.state{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.tag,#caption{font-size:10px;margin:0}.tag{gap:6px;letter-spacing:.45px}.tag:before{width:6px;height:6px}.gauge{font-size:10px}.track{height:6px;margin-top:6px;mask-image:repeating-linear-gradient(90deg,#000 0,#000 calc(5% - 2px),transparent calc(5% - 2px),transparent 5%)}
-.bottom{font-size:9px;letter-spacing:0;height:6.5svh;gap:12px}.ticks{gap:3px}.bottom .system{display:none}
-.end,#install .notes{grid-template-columns:1fr;gap:32px;padding:42px 0}
-#install p{font-size:16px}#install{padding-top:12px}.block{padding:18px}.row code{font-size:12px}.links{font-size:14px;gap:17px}
-}
-@media(max-height:710px){.callout{display:none}h1,h2{margin:12px 0}header{height:54px}.bottom{height:42px}.readout{padding:12px 0}.topline{display:none}}
-@media(max-height:540px) and (min-aspect-ratio:13/10){.stage{display:grid;grid-template-columns:46% 54%;padding:0}.copy{min-height:0}.readout{display:flex;justify-content:space-between}.state{display:block}.meter{width:30%}header{min-height:36px;height:43px}.bottom{height:32px}h1,h2{font-size:8.6svh;margin:6px 0}h1 br.first{display:none}.step,#caption{display:none}p{font-size:13px;line-height:1.3}.gauge{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.track i{transition:none}}
-@media(prefers-reduced-motion:no-preference){.copy article:not([hidden]){animation:arrive .28s ease-out both}@keyframes arrive{from{opacity:.28;transform:translateY(12px)}to{opacity:1;transform:none}}}
-</style>
+<meta name="description" content="Follow a firmware build in 3D. See how Snipfit finds smaller builds, checks their behavior and produces a patch. Measured on Klipper, MicroPython, ArduinoISP, Grbl and StandardFirmata.">
+<meta name="theme-color" content="#f8f9f6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23fb541b'/%3E%3Cpath d='M5 12L16 6l11 6-11 6zm0 7 4-2 7 4 7-4 4 2-11 7z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<script defer src="board.js"></script>
 </head>
 <body>
-<main>
-<div id="tour"><span id="lab" aria-hidden="true" style="position:absolute;top:26.25%"></span>
-<div class="frame">
-<header class="wrap">
+<header><div class="wrap nav">
 <a class="brand" href="#tour"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M0 11 20 1 40 11 20 21ZM0 20 7 16.5 20 23 33 16.5 40 20 20 30ZM0 29 7 25.5 20 32 33 25.5 40 29 20 39Z"/></svg>Snipfit</a>
-<nav><a href="https://github.com/priiyanshuraj/snipfit/blob/main/GUIDE.md">Docs ↗</a><a href="https://github.com/priiyanshuraj/snipfit">GitHub ↗</a><a class="pill" href="#install">Install CLI ↓</a></nav>
-</header>
-<div class="stage wrap">
+<nav><a href="#walkthrough">How it works</a><a href="#benchmarks">Benchmarks</a><a href="#install">Get CLI</a><a class="git" href="https://github.com/priiyanshuraj/snipfit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .6C5.5.6.4 5.8.4 12.2c0 5.1 3.3 9.5 7.9 11.1.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.8.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.4-2.3 1.2-3.2-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11.5 11.5 0 0 1 5.9 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.9 1.2 1.9 1.2 3.2 0 4.5-2.7 5.5-5.3 5.8.5.4.8 1.1.8 2.2v3.1c0 .3.2.7.8.6 4.6-1.6 7.9-6 7.9-11.1C23.6 5.8 18.5.6 12 .6Z"/></svg>GitHub <span>↗</span></a></nav>
+</div></header>
+<main>
+<section id="tour" aria-label="Scroll through the firmware walkthrough">
+<div class="frame wrap">
+<div class="stage">
 <div class="copy">
 <article>
-<div class="step">Open source · Firmware CLI</div>
-<h1>Make your<br class="first"> firmware <em>fit.</em></h1>
-<p>This build is 564 bytes over its flash budget. Snipfit rebuilds your firmware with edits you approve and tests the combinations that fit.</p>
-<div class="callout">Follow a real Cortex-M4 build ↓</div>
+<div class="step"><i></i> Open source &nbsp;/&nbsp; v1.4.0-dev</div>
+<h1>Make your<br>firmware fit<span>.</span></h1>
+<p>Running out of flash or RAM? Snipfit tries smaller builds, runs your tests and gives you a patch to review. All on your machine.</p>
+<div class="actions"><a class="solid" href="#install">Get the CLI <b>↓</b></a><a class="plain" href="#benchmarks">See benchmarks ↗</a></div>
 </article>
-<article hidden>
-<div class="step">01 / Inspect the build</div>
-<h2>Where did the<br> <em>bytes go?</em></h2>
-<p>Snipfit reads the ELF your compiler produced. It checks what loads into flash and what occupies static RAM. Here, two functions share a 1,024-byte lookup table.</p>
-<div class="callout">snipfit build/</div>
+<article id="walkthrough">
+<div class="step">01 &nbsp;/&nbsp; Inspect the ELF</div>
+<h2>564 bytes<br>over budget<span>.</span></h2>
+<p>This Cortex-M4 example has 512 bytes of flash and 128 bytes of RAM to work with. Snipfit reads the linked image and finds it exceeds both limits.</p>
+<div class="note">1,076 B flash &nbsp;·&nbsp; 260 B static RAM</div>
 </article>
-<article hidden>
-<div class="step">02 / Search the options</div>
-<h2>Three edits.<br><em>Eight builds.</em></h2>
-<p>You allow two checksum functions to change and a queue to shrink. Snipfit rebuilds all eight combinations in fresh copies of your Git commit. Only one fits.</p>
-<div class="callout">snipfit init → snipfit fit → snipfit run</div>
+<article>
+<div class="step">02 &nbsp;/&nbsp; Trace the size</div>
+<h2>One table.<br>Two callers<span>.</span></h2>
+<p>Two checksum functions share a lookup table. Its 256 entries cost four bytes each. That single table takes up twice the entire flash budget.</p>
+<div class="note">256 × 4 B = 1,024 B</div>
 </article>
-<article hidden>
-<div class="step">03 / Change one function</div>
-<h2>Smaller loop.<br><em>Bigger build.</em></h2>
-<p>Switch the packet checksum to a compact loop. The record checksum still needs the table. Now both implementations ship, and the image grows by 48 bytes.</p>
-<div class="callout">1,076 B → 1,124 B of flash</div>
+<article>
+<div class="step">03 &nbsp;/&nbsp; Search the combinations</div>
+<h2>Three edits.<br>Eight builds<span>.</span></h2>
+<p>You allow two functions to switch to loops and a queue to shrink. Snipfit builds every combination in a fresh copy of your Git commit. Only one fits both limits.</p>
+<div class="note">Each digit switches one edit on or off.</div>
 </article>
-<article hidden>
-<div class="step">04 / Change both functions</div>
-<h2>Last reference<br><em>gone.</em></h2>
-<p>Move the record checksum to the same loop. The linker can finally drop the table. Flash falls to 60 bytes. But static RAM is still 132 bytes over budget.</p>
-<div class="callout">1,016 B less flash than the original</div>
+<article>
+<div class="step">04 &nbsp;/&nbsp; Reject the regression</div>
+<h2>Smaller loop.<br>Bigger build<span>.</span></h2>
+<p>Change just the packet checksum. The record checksum still needs the table. Now the firmware ships both the loop and the table.</p>
+<div class="note">Flash grows by 48 B to 1,124 B.</div>
 </article>
-<article hidden>
-<div class="step">05 / Fit the second budget</div>
-<h2>Make room<br><em>in RAM.</em></h2>
-<p>The queue reserves 256 bytes. Reducing it to 64 brings static RAM down to 68 bytes. That leaves 60 bytes free. Your team still needs to check burst traffic on hardware.</p>
-<div class="callout">256 B queue → 64 B queue</div>
+<article>
+<div class="step">05 &nbsp;/&nbsp; Remove the last reference</div>
+<h2>Now the table<br>can go<span>.</span></h2>
+<p>Move the second checksum to the loop. With no callers left, the linker drops the whole table. Flash fits. Static RAM is still 132 bytes over.</p>
+<div class="note">1,076 B → 60 B of flash</div>
 </article>
-<article hidden>
-<div class="step">06 / Verify the result</div>
-<h2>A patch you<br><em>can review.</em></h2>
-<p>The host checksum tests pass. Snipfit rebuilds from scratch and confirms the same 60 bytes of flash and 68 bytes of RAM. It writes a patch and reports, leaving your branch untouched.</p>
-<div class="callout">fit.patch + report.json + summary.md</div>
+<article>
+<div class="step">06 &nbsp;/&nbsp; Check the RAM budget</div>
+<h2>Room for<br>the queue<span>.</span></h2>
+<p>The final edit cuts the queue from sixteen slots to four. Static RAM drops to 68 bytes. A real device still needs a burst test to see if a smaller queue loses data.</p>
+<div class="note">260 B → 68 B of static RAM</div>
+</article>
+<article>
+<div class="step">07 &nbsp;/&nbsp; Confirm the patch</div>
+<h2>Build it again<br>from scratch<span>.</span></h2>
+<p>The host checksum tests pass. A fresh build confirms both sizes. Snipfit writes a patch, a summary and a JSON report. Your branch stays untouched.</p>
+<a class="note" href="https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529">See the Cortex-M4 example ↗</a>
+</article>
+<article>
+<div class="step">08 &nbsp;/&nbsp; Guided search on Klipper</div>
+<h2>What if it’s<br>already tuned<span>?</span></h2>
+<p>Snipfit traces GCC, tries individual flags and combines the ones that help. On Klipper, switching to size optimization saved 2,150 bytes. Tuning AVR calls and loops saved another 1,630.</p>
+<div class="note">36 configurations &nbsp;·&nbsp; 3,780 B recovered</div>
+</article>
+<article>
+<div class="step">09 &nbsp;/&nbsp; Strict verification</div>
+<h2>Same answers<span>?</span><br>Check twice.</h2>
+<p>Snipfit compares test output byte for byte and rejects RAM growth. It rebuilds the winner and checks the configured image digest. On MicroPython, we checked 54 answers across 18 emulated boots.</p>
+<a class="note" href="#benchmarks">Explore all five results ↓</a>
 </article>
 </div>
-<figure><div class="topline"><span id="diagram">Cortex-M4 · Build 000</span></div>
-<canvas id="scene" role="img" aria-label="A layered firmware image showing the memory budget overflow"></canvas></figure>
+<figure aria-label="Scroll-controlled 3D firmware model">
+<div class="figline"><span id="diagram"></span><span id="page"></span></div>
+<canvas id="scene" role="img" aria-label="A microcontroller on a printed circuit board"></canvas>
+<div class="readout"><div id="state"></div><div id="meters"><div class="meter"><span>Flash</span><strong></strong><div><i></i></div></div><div class="meter"><span>Static RAM</span><strong></strong><div><i></i></div></div></div></div>
+</figure>
 </div>
+<div class="rail"><a href="#walkthrough" id="scroll"><b>↓</b> <span>Scroll to explore</span></a><div class="ticks" aria-hidden="true"></div><span id="caption">Hardware overview</span></div>
+</div>
+</section>
+<section class="results" id="benchmarks">
 <div class="wrap">
-<div class="readout">
-<div class="state"><div id="state" class="tag">Over budget</div><div id="caption">Cortex-M4 · Baseline</div></div>
-<div class="meter"><div class="gauge"><b>Flash</b><span><strong>1,076</strong> / 512 B</span></div><div class="track"><i></i></div></div>
-<div class="meter"><div class="gauge"><b>RAM</b><span><strong>260</strong> / 128 B</span></div><div class="track"><i></i></div></div>
+<div class="step">Benchmarks &nbsp;/&nbsp; GitHub Actions</div>
+<h2>Five builds. Every byte counted<span>.</span></h2>
+<p>We tried 36 configurations per project, then rebuilt each winner from scratch. All five matched their baseline test output without increasing static RAM. No features were switched off.</p>
+<div class="facts"><span><b>185</b> builds</span><span><b>5/5</b> clean repeats</span><span><b>1/5</b> saved at least 10%</span></div>
+<div class="data">
+<div class="legend"><span>Project / target</span><span>Flash before → after</span><span>Flash saved</span><span>Static RAM</span><span>Emulated checks</span></div>
+<article><h3>Klipper<small>ATmega2560</small></h3><div>33,158 → 29,378 B</div><div><b>11.40%</b> 3,780 B<i style="--bar:100%"></i></div><div>408 → 408 B</div><p>Six-byte UART startup frame and CRC.</p></article>
+<article><h3>ArduinoISP<small>Uno · ATmega328P</small></h3><div>4,848 → 4,580 B</div><div><b>5.53%</b> 268 B<i style="--bar:48.51%"></i></div><div>493 → 493 B</div><p>STK500 sync, ID, parameter query, bad terminator and recovery.</p></article>
+<article><h3>Grbl<small>ATmega328P</small></h3><div>29,738 → 28,430 B</div><div><b>4.40%</b> 1,308 B<i style="--bar:38.6%"></i></div><div>1,633 → 1,633 B</div><p>Startup, parser state, positioning modes and an invalid command.</p></article>
+<article><h3>MicroPython<small>Minimal · Cortex-M4</small></h3><div>66,416 → 63,812 B</div><div><b>3.92%</b> 2,604 B<i style="--bar:34.39%"></i></div><div>2,504 → 2,500 B</div><p>54 REPL answers over 18 boots from the reset vector.</p></article>
+<article><h3>StandardFirmata<small>Uno · ATmega328P</small></h3><div>13,484 → 13,010 B</div><div><b>3.52%</b> 474 B<i style="--bar:30.88%"></i></div><div>1,016 → 1,016 B</div><p>Version, firmware identity, analog mapping and pin capabilities.</p></article>
 </div>
-<div class="bottom"><div id="scroll"><b>↓</b> <span>Scroll to explore</span></div><div class="ticks" aria-hidden="true"></div><span class="system">C++20 &nbsp; / &nbsp; Linux &nbsp; / &nbsp; Apache 2.0</span><span id="page">01 / 07</span></div>
+<div class="method">
+<div><h3>How to read the numbers</h3><p>We asked for one byte back to capture small gains. Klipper started at <code>-O2</code> with LTO. Against its <code>-Os</code> trial, the saving was 5.26%. The Arduino sketches use a pinned Uno build harness. The bars compare percentage savings with the largest result.</p><a href="https://github.com/priiyanshuraj/snipfit/actions/runs/52481122653">Inspect the measured run ↗</a></div>
+<div><h3>What still needs a board</h3><p>These emulators cover specific inputs. Physical timing, current, peak stack use, motion and peripherals remain unverified. Use your own fixture to measure them. The scroll scenes replay recorded data and illustrate the process.</p><a href="https://github.com/priiyanshuraj/snipfit/blob/main/BENCHMARKS.md">Reproduce the benchmarks ↗</a></div>
 </div>
-</div>
-</div>
-<section id="install"><div class="wrap">
-<div class="end">
-<div><div class="step">Snipfit 1.1.0 / Linux x86-64</div><h2>Try it on<br><em>your build.</em></h2>
-<p>Start with the bundled two-board demo. Then point Snipfit at your own build folder. Your source stays on your machine.</p>
-<div class="links"><a href="https://github.com/priiyanshuraj/snipfit/releases/tag/v1.1.0">Binary + checksum ↗</a><a href="https://github.com/priiyanshuraj/snipfit/blob/main/GUIDE.md">Field guide ↗</a><a href="#preview">Try 1.2 preview ↓</a></div></div>
-<div class="terminal">
-<div class="block"><small>01 / Install without sudo</small><div class="row"><code>curl -fsSL https://snipfit-cli.vercel.app/install.sh | sh</code><button>Copy</button></div></div>
-<div class="block"><small>02 / Run the bundled demo</small><div class="row"><code>~/.local/bin/snipfit demo</code><button>Copy</button></div></div>
-<div class="block"><small>03 / Inspect your own firmware</small><div class="row"><code>~/.local/bin/snipfit build/</code><button>Copy</button></div></div>
-</div></div>
-<div id="preview" style="border-top:1px solid #30384a;padding:48px 0;scroll-margin-top:12px">
-<div class="step">Preview · 1.2.0-rc.1 · Linux x86-64</div>
-<h3 style="font-size:clamp(30px,4vw,60px);letter-spacing:-.055em;margin:20px 0">Find edits worth testing.</h3>
-<p style="max-width:48em;margin-bottom:24px">Start with a clean Git checkout. Discover compiler settings without running a build. Then define your board limits and tests with <code>snipfit-rc init</code>. The preview installs alongside the stable CLI.</p>
-<div class="terminal">
-<div class="block"><small>Install the preview</small><div class="row"><code>curl -fsSL https://snipfit-cli.vercel.app/preview.sh | sh</code><button>Copy</button></div></div>
-<div class="block"><small>Scan your project</small><div class="row"><code>~/.local/bin/snipfit-rc discover</code><button>Copy</button></div></div>
-<div class="block"><small>Preview a recovery plan after setup</small><div class="row"><code>~/.local/bin/snipfit-rc recover 32KiB --preview</code><button>Copy</button></div></div>
-</div>
-<div class="links"><a href="/snipfit-1.2.0-rc.1-source.tar.gz">Source archive ↓</a><a href="/RECOVERY.md">Lab and recovery guide ↗</a><a href="/BENCHMARKS.md">Benchmark notes ↗</a><a href="/eigen-report.json">Measured results ↗</a></div>
-</div>
-<div class="notes">
-<div><h3>What you just saw</h3><p>These are recorded measurements from a Cortex-M4 cross-build. The 3D shapes illustrate the build process. No hardware ran in this browser. The desktop demo builds x86 targets, so its numbers differ.</p><div class="links"><a href="https://github.com/priiyanshuraj/snipfit/actions/runs/52460257529">See all eight builds ↗</a></div></div>
-<div><h3>What you need</h3><p>Inspect a static little-endian ELF32 or ELF64 with one flash and one RAM region. The demo also needs Git, GNU g++, binutils, diffutils, tar and coreutils. Add ~/.local/bin to your PATH to use the short commands.</p><div class="links"><a href="https://github.com/priiyanshuraj/snipfit/blob/main/README.md">Build from source ↗</a></div></div>
-<div><h3>How to find a patch</h3><p>Run <code>snipfit init</code> from a clean Git root. Enter board limits, commands and approved edits. Preview with <code>snipfit fit</code>. Run <code>snipfit run</code> only in trusted projects. Review timing, stack use and device behavior separately.</p><div class="links"><a href="https://github.com/priiyanshuraj/snipfit/blob/main/cortex.fit">Read the example profile ↗</a></div></div>
-</div>
-<footer><a href="#tour">Snipfit ↑</a><span>Open source · Apache 2.0</span><a href="https://github.com/priiyanshuraj/snipfit">View on GitHub ↗</a></footer>
 </div></section>
+<section id="install" class="wrap">
+<div class="step">Get started &nbsp;/&nbsp; Linux · C++20 · Apache 2.0</div>
+<h2>Try it on your build<span>.</span></h2>
+<p>Build v1.4.0-dev from source for guided search and strict checks. Use Linux with Git, Make, GCC/G++ 12+ and GNU binutils. The bundled demo runs locally without a board.</p>
+<div class="steps">
+<div><h3>01 &nbsp; Build and run the demo</h3><p>Install under your home directory. The demo uses x86 targets, so the numbers differ from the Cortex-M4 walkthrough.</p></div>
+<div class="terminal"><pre><code>git clone https://github.com/priiyanshuraj/snipfit.git
+make -C snipfit install PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+snipfit demo</code></pre><button>Copy</button></div>
+<div><h3>02 &nbsp; Inspect your firmware</h3><p>From a clean firmware Git root, examine the ELF and discover candidate edits. Set the board limits, compiler, tests, deterministic output check and image in <a href="https://github.com/priiyanshuraj/snipfit/blob/main/TUNING.md">snipfit.fit ↗</a>.</p></div>
+<div class="terminal"><pre><code>snipfit inspect build/firmware.elf
+snipfit discover
+snipfit init</code></pre><button>Copy</button></div>
+<div><h3>03 &nbsp; Set a target</h3><p>Use a trusted GNU Make/GCC profile on an isolated runner. Preview the plan before running it. A 10% request must succeed on every board. Use a byte target like <code>512</code> for a smaller goal.</p></div>
+<div class="terminal"><pre><code>snipfit recover 10% --method guided --strict --max-trials 36 --preview
+snipfit recover 10% --method guided --strict --max-trials 36</code></pre><button>Copy</button></div>
+</div>
+</section>
+<section id="details" class="wrap"><div class="step">Field guide</div><h2>From a linker map to the lab<span>.</span></h2>
+<div class="guide">
+<div><h3>Find what grew</h3><p>Compare two ELFs with <code>snipfit diff</code>, trace a symbol in a GNU linker map with <code>snipfit why</code>, or check budgets with <code>snipfit check</code>. The inspector supports little-endian ELF32 and ELF64 with contiguous flash and RAM.</p><a href="https://github.com/priiyanshuraj/snipfit/blob/main/README.md#bring-your-own-build">Inspection commands ↗</a></div>
+<div><h3>Control the edits</h3><p>Define alternatives in a profile, discover existing settings, or trace GCC and try linker changes, LTO and per-function tuning. Use <code>--smallest</code> to rank eligible builds by flash. Search is limited to the trials you allow.</p><a href="https://github.com/priiyanshuraj/snipfit/blob/main/GUIDE.md">Board profiles ↗</a></div>
+<div><h3>Review in CI</h3><p>Check <code>summary.md</code> and <code>report.json</code> under <code>.snipfit/</code>. Review <code>fit.patch</code> with <code>git apply --check</code> before applying it. Opening a draft PR requires an explicit <code>--draft-pr</code> request.</p><a href="https://github.com/priiyanshuraj/snipfit/actions">See GitHub Actions ↗</a></div>
+<div><h3>Measure on hardware</h3><p>With a trusted adapter and <code>--hardware</code>, compare repeated latency, current and stack readings on the same device. Enforce absolute and relative limits. The included simulated probe only exercises the protocol.</p><a href="https://github.com/priiyanshuraj/snipfit/blob/main/RECOVERY.md#compare-timing-current-and-stack-against-the-same-board">Set up a lab fixture ↗</a></div>
+</div>
+<footer><strong>Snipfit</strong><a href="https://github.com/priiyanshuraj/snipfit">Source ↗</a><a href="https://github.com/priiyanshuraj/snipfit/releases/tag/v1.1.0">Stable v1.1.0 ↗</a><a href="/snipfit-1.2.0-rc.1-source.tar.gz">Previous preview source ↓</a><a href="#tour">Back to top ↑</a></footer>
+</section>
 </main>
-<noscript><style>#tour{height:auto}.frame{height:auto;overflow:visible}.stage{display:block}.copy article[hidden]{display:block!important}article{margin:48px 0}figure,.bottom,.readout,button{display:none}</style></noscript>
-<script src="board.js"></script>
 </body></html>
