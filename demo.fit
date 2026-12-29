@@ -1,0 +1,13 @@
+# Review before executing. Budgets are product limits inside larger linker regions.
+board mini 0x08000000 512 0x20000000 512
+board plus 0x08000000 2048 0x20000000 128
+elf demo.elf
+image demo.bin 2048
+require packet
+require record
+timeout 30
+build sh build.sh
+test g++ -std=c++17 -Os vectors.cpp demo.cpp lookup.cpp -o vectors && ./vectors
+change checksum demo.cpp | #define PACKET_TINY 0 | #define PACKET_TINY 1
+change checksum demo.cpp | #define RECORD_TINY 0 | #define RECORD_TINY 1
+change queue demo.cpp | #define SMALL_QUEUE 0 | #define SMALL_QUEUE 1

@@ -1,0 +1,9 @@
+# Integration template. Replace origins and budgets with YOUR final application
+# slot, accounting for partition offsets. Replace the test with your suite.
+board nrf52840dk 0x00000000 960KiB 0x20000000 224KiB
+elf build/zephyr/zephyr.elf
+image build/zephyr/zephyr.bin 960KiB
+timeout 300
+build west build -p always -b nrf52840dk/nrf52840 -d build .
+test sh ci/verify-release.sh
+change logging prj.conf | CONFIG_LOG_DEFAULT_LEVEL=4 | CONFIG_LOG_DEFAULT_LEVEL=3

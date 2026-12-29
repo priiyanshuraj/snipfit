@@ -1,0 +1,7 @@
+snipfit
+.snipfit/
+*.elf
+*.o
+*.map
+*.a
+*.bin

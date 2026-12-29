@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(snipfit LANGUAGES CXX)
+add_executable(snipfit main.cpp)
+target_compile_features(snipfit PRIVATE cxx_std_20)
+install(TARGETS snipfit RUNTIME DESTINATION bin)

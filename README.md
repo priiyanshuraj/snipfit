@@ -1,0 +1,82 @@
+# Snipfit
+
+**Find a patch that fits your firmware into flash and RAM.**
+
+[![Firmware fit](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml/badge.svg)](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[Product plan](PRD.md) · [Profile reference](GUIDE.md) · [Tests](test.sh)
+
+Two functions use the same lookup table. Change either one to a smaller implementation and the firmware **grows by 64 bytes**. Change both and the linker can finally throw out the table.
+
+Snipfit tries those combinations in temporary copies of your Git commit. It checks each board's budgets, runs your tests on fitting images and rebuilds the best candidate from scratch. You get a patch and a record of every attempt. Your branch stays untouched.
+
+## Run a two-board experiment
+
+Linux x86-64 with Git, Make, GCC/G++ 12+ and GNU binutils. No account, device, Python runtime or model download.
+
+```sh
+git clone https://github.com/priiyanshuraj/snipfit.git && cd snipfit
+make demo
+```
+
+The example builds real freestanding i386 and x86-64 modules with simulated board budgets. These are reference results on GCC 14.2.0. Compiler versions can change the numbers.
+
+| Trial | Mini flash / 512 B | Plus RAM / 128 B | Decision |
+|---|---:|---:|---|
+| Current build | 1,092 B | 288 B | Both exceed limits |
+| Change either CRC caller | 1,156 B | 288 B | Worse |
+| Change both callers | 93 B | 288 B | Plus still fails |
+| Shrink queue alone | 1,092 B | 96 B | Mini still fails |
+| Both callers + smaller queue | **93 B** | **96 B** | **Both pass** |
+
+The selected image uses 68 B of flash on Plus. The host harness checks each checksum function on 1,026 inputs. Queue throughput, deadlines, stack and energy still need review. The fixture illustrates a trade-off, not a recommendation to shrink production queues.
+
+## Bring your own build
+
+Install a single C++20 executable with `make install PREFIX="$HOME/.local"`. These commands inspect artifacts without running project scripts.
+
+```sh
+snipfit inspect build/firmware.elf
+snipfit diff previous.elf build/firmware.elf
+snipfit why build/firmware.map printf
+snipfit check build/firmware.elf 0x08000000 256KiB 0x20000000 64KiB --json
+```
+
+Generate a GNU linker map with `-Wl,-Map=firmware.map,--cref`. Even when the link fails, a partial map may show what pulled in an archive member.
+
+### Search a trusted project
+
+Start with [CMake.fit](CMake.fit), [zephyr.fit](zephyr.fit) or the working [demo.fit](demo.fit). Edit the board limits, paths, tests and permissible alternatives. Only named text replacements can be proposed. Snipfit does not invent new implementations.
+
+```sh
+snipfit fit release.fit
+snipfit fit release.fit --run --max-trials 12
+```
+
+The first command previews the commands and edit groups. The second runs shell commands from your profile against tracked Git HEAD. Run only in a trusted repository, on a clean, low-privilege runner. Temporary copies isolate ordinary build outputs, **not arbitrary commands**.
+
+Every run prints a fresh directory under `.snipfit/`.
+
+| File | How to use it |
+|---|---|
+| `summary.md` | Compare each board or append to a CI job summary |
+| `report.json` | Automate decisions using status, selected mask and per-trial results |
+| `fit.patch` | Inspect with `git apply --stat` and `git apply --check` before applying |
+| `profile.txt` and logs | Review exact inputs, failures and test output locally |
+
+## Verification
+
+```sh
+make test
+./snipfit fit cortex.fit --run
+```
+
+Tests require Bash and jq. The last command also needs GNU Arm Embedded with arm-none-eabi-g++. It cross-links Cortex-M4 code and runs host checksum tests. It does not run the device code on silicon. [CI](.github/workflows/ci.yml) runs both checks.
+
+## Where it works
+
+Start with statically linked, little-endian ELF32/ELF64 images with one contiguous flash and one contiguous RAM region. The inspector uses load segments, not the size of the ELF on disk. Complex overlays, compressed boot images, split banks and runtime RAM peaks require extra checks. A passing build is evidence for the configured limits and tests only.
+
+Read [GUIDE.md](GUIDE.md) for selection rules, failure handling and integration boundaries. See [PRD.md](PRD.md) for the research, design decisions and enterprise pilot criteria.
+
+Apache License 2.0 · Contributions and reproducible failing fixtures welcome.

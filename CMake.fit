@@ -1,0 +1,8 @@
+# Replace the example values with the board, files and test used by your project.
+board production 0x08000000 256KiB 0x20000000 64KiB
+elf out/firmware.elf
+require Reset_Handler
+timeout 300
+build cmake -S . -B out -DCMAKE_BUILD_TYPE=MinSizeRel && cmake --build out
+test ctest --test-dir out --output-on-failure --no-tests=error
+change backend config.h | #define COMPACT_DRIVER 0 | #define COMPACT_DRIVER 1
