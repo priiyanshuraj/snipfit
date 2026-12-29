@@ -424,16 +424,18 @@ let active=false;
 function resize(){
  const enable=!!ctx && innerHeight>=540 && (innerWidth<761||innerHeight>=575);
  if(enable!==active){
-   active=enable;current=-1;
+   active=enable;current=-1;last=-1;
    document.documentElement.classList.toggle('enhanced',active);
    if(active)chapter(0);
    else articles.forEach(a=>a.hidden=false);
  }
  if(!active)return;
  const rect=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2.25);
+ if(width===rect.width&&height===rect.height&&canvas.width===Math.round(rect.width*d)&&last!==-1)return;
  width=rect.width;height=rect.height;
  canvas.width=Math.round(width*d);canvas.height=Math.round(height*d);ctx.setTransform(d,0,0,d,0,0);
- last=-1;request()
+ if(raf)cancelAnimationFrame(raf);
+ last=-1;update(performance.now())
 }
 function moveChapter(i){
  window.scrollTo(0,tour.getBoundingClientRect().top+scrollY-$('header').offsetHeight+i*range()/(end+.36))
