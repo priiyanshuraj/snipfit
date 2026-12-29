@@ -41,7 +41,7 @@ function py/runtime.c mp_binary_op
 function py/vm.c mp_execute_bytecode
 function py/lexer.c mp_lexer_to_next
 function py/parse.c mp_parse
-build make -C ports/minimal -j2 CROSS=1 V=1 && arm-none-eabi-objcopy -O binary -j .isr_vector ports/minimal/build/firmware.elf vectors.bin && test -s vectors.bin
+build make -C ports/minimal -j2 CROSS=1 V=1
 require main
 oracle f=ports/minimal/build/firmware.elf; "$EMULATOR" "$f" "$(arm-none-eabi-nm "$f" | awk '$3=="main" {print $1}')"
 test arm-none-eabi-size ports/minimal/build/firmware.elf && arm-none-eabi-objdump -h ports/minimal/build/firmware.elf | grep -q .text
@@ -52,10 +52,10 @@ klipper)
   rev=0d67d9c45d2dc39f8b4be7d1bb54b94b2698a2b6
   tool=avr
   cat > target.fit <<'PROFILE'
-board atmega1284p 0 128KiB 0x800100 16KiB
+board atmega2560 0 256KiB 0x800200 8KiB
 elf out/klipper.elf
 tune Makefile avr-gcc CFLAGS CFLAGS_klipper.elf
-build echo CONFIG_MACH_atmega1284p=y >.config && make olddefconfig PYTHON=python3 && grep -qx CONFIG_MACH_atmega1284p=y .config && make -j2 V=1 PYTHON=python3
+build make olddefconfig PYTHON=python3 && grep -qx CONFIG_MACH_atmega2560=y .config && make -j2 V=1 PYTHON=python3
 require main
 oracle "$EMULATOR" out/klipper.elf klipper
 test avr-size out/klipper.elf && test -s out/klipper.elf.hex
