@@ -31,6 +31,12 @@ inputs:
   writable-limit:
     description: Maximum writable allocated bytes per target, 0 leaves this unset
     default: '0'
+  regions:
+    description: Trusted region policy file (captured with the baseline build, reused on comparison)
+    default: ''
+  native-recovery-profile:
+    description: Optional trusted native variant profile. Executes build and test commands; use only on trusted revisions.
+    default: ''
   recovery-profile:
     description: Optional trusted .fit profile in the firmware checkout for a strict recovery attempt when policy fails
     default: ''
@@ -60,6 +66,8 @@ runs:
         WRITABLE_GROWTH: ${{ inputs.max-writable-growth }}
         LIMIT: ${{ inputs.flash-limit }}
         WRITABLE_LIMIT: ${{ inputs.writable-limit }}
+        REGIONS: ${{ inputs.regions }}
+        NATIVE_PROFILE: ${{ inputs.native-recovery-profile }}
         PROFILE: ${{ inputs.recovery-profile }}
         RECOVER: ${{ inputs.recover-target }}
       run: |
@@ -70,9 +78,16 @@ runs:
         if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); fi
         case "$MODE" in
           snapshot)
+            if [[ -n "$REGIONS" ]]; then
+              cp -- "$REGIONS" "$base.regions"
+              args+=(--regions "$base.regions")
+            else
+              rm -f -- "$base.regions"
+            fi
             "$cli" pr snapshot "$ROOT" "${args[@]}" --out "$base"
             ;;
           compare)
+            if [[ -f "$base.regions" ]]; then args+=(--regions "$base.regions"); elif [[ -n "$REGIONS" ]]; then echo "Missing baseline region policy" >&2; exit 3; fi
             dir=$(mktemp -d "$RUNNER_TEMP/snipfit-pr.XXXXXXXX")
             "$cli" pr snapshot "$ROOT" "${args[@]}" --out "$dir/head.tsv"
             echo "report=$dir/report.json" >> "$GITHUB_OUTPUT"
@@ -87,6 +102,11 @@ runs:
               else
                 echo 'No confirmed recovery. Review the trial logs.' >> "$GITHUB_STEP_SUMMARY"
               fi
+            fi
+            if [[ "$status" == 1 && -n "$NATIVE_PROFILE" ]]; then
+              echo '### Native recovery experiment (trusted revisions only)' >> "$GITHUB_STEP_SUMMARY"
+              "$cli" pr optimize "$NATIVE_PROFILE" --out "$dir/recovery" --max-trials 16 || true
+              echo "Recovery artifacts are in $dir/recovery; the submitted PR remains blocked." >> "$GITHUB_STEP_SUMMARY"
             fi
             exit "$status"
             ;;

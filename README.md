@@ -12,7 +12,7 @@ Snipfit tries those combinations in temporary copies of your Git commit. It chec
 
 ## Enforce firmware budgets on every PR
 
-**New in 1.5.0-dev.** Add Snipfit to your existing CI build job. Capture the base firmware and compare the candidate, with configurable image and writable footprint budgets.
+**New in 1.6.0-dev.** Add Snipfit to your existing CI build job. Capture the base firmware and compare the candidate, with configurable image and writable footprint budgets.
 
 ```yaml
 - uses: priiyanshuraj/snipfit@main
@@ -26,9 +26,9 @@ Snipfit tries those combinations in temporary copies of your Git commit. It chec
     max-growth: '512'
 ```
 
-Native artifact adapters support **Zephyr, ESP-IDF, PlatformIO and STM32Cube**. Snipfit detects supported build outputs, compares targets, enforces limits and writes a GitHub check summary plus JSON. ESP-IDF also checks compiled app partition capacity. Optional strict recovery uses an explicitly configured trusted profile.
+Native artifact adapters support **Zephyr, ESP-IDF, PlatformIO and STM32Cube**. Snipfit detects supported build outputs, compares targets, enforces limits and writes a GitHub check summary plus JSON. ESP-IDF also checks compiled app partition capacity. Optional strict recovery uses an explicitly configured trusted profile. The v2 snapshot includes symbol/section attribution, physical address-range policies, and an offline per-revision timeline. Native recovery evaluates approved build or source variants, repeats the test oracle and checks a clean rebuild before offering a patch.
 
-[Complete CI setup and native build recipes](PR-CI.md) · [Native workflow](.github/workflows/native.yml)
+[Enterprise governance and native recovery](ENTERPRISE.md) · [Complete CI setup and native build recipes](PR-CI.md) · [Native workflow](.github/workflows/native.yml)
 
 ## Can you recover 10% without changing the tested behavior?
 

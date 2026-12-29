@@ -25,8 +25,11 @@ int main(int argc,char** argv) try {
     vector<string> a(argv+1,argv+argc);
     if(!a.empty() && (a[0]=="--help" || a[0]=="help" || a[0]=="-h")) {
         cout<<R"(Snipfit | local firmware memory experiments
-  snipfit pr snapshot ROOT [--adapter auto|zephyr|esp-idf|platformio|stm32cube|elf] [--target ID] [--out FILE]
+  snipfit pr snapshot ROOT [--adapter auto|zephyr|esp-idf|platformio|stm32cube|elf] [--target ID] [--regions FILE] [--out FILE]
   snipfit pr compare BASE HEAD [--max-growth BYTES] [--max-writable-growth BYTES] [--flash-limit BYTES] [--writable-limit BYTES] [--summary FILE] [--json FILE]
+  snipfit pr optimize PROFILE --out DIR [--max-trials N]
+  snipfit pr record SNAPSHOT HISTORY_DIR REVISION
+  snipfit pr history HISTORY_DIR --out REPORT.html
   snipfit serial PORT BAUD    Lab adapter for a dedicated SNIPFIT/1 controller
   snipfit discover [FILE.fit]  Preview candidates without running build commands
   snipfit recover 10% [FILE.fit] --method guided --strict --max-trials 32
@@ -76,7 +79,7 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
         a.front()="fit";
     }
     simplify(a);
-    if(a[0]=="--version") { cout<<"snipfit 1.5.0-dev\n"; return 0; }
+    if(a[0]=="--version") { cout<<"snipfit 1.6.0-dev\n"; return 0; }
     if(a[0]=="check" && a.size()==7) {
         Image img(a[1]);
         U f=img.flash.span(number(a[2])),r=img.ram.span(number(a[4]));

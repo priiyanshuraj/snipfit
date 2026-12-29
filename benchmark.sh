@@ -130,3 +130,53 @@ if test -f "$dir/report.json"; then
 fi
 if [[ $status -gt 1 ]];then exit "$status";fi
 test -s "$dir/report.json"
+
+# Exercise the governance engine on the actual optimized upstream baseline and
+# confirmed candidate. Builds are in this disposable checkout, never a user tree.
+elf=$(sed -n 's/^elf //p' ../target.fit)
+build=$(sed -n 's/^build //p' ../target.fit)
+read -r _ board fo fl ro rl < <(grep '^board ' ../target.fit)
+export SNIP_BOARD="$board"
+printf '* FLASH load %s %s 256MiB\n* RAM writable %s %s 256MiB\n' "$fo" "$fl" "$ro" "$rl" > "$destination/regions.txt"
+mkdir -p "$destination/governance"
+bash -ec "$build" > "$destination/governance/base-build.log" 2>&1
+"$bin" pr snapshot "$elf" --regions "$destination/regions.txt" --out "$destination/governance/base.tsv"
+"$bin" pr compare "$destination/governance/base.tsv" "$destination/governance/base.tsv" --json "$destination/governance/self.json"
+jq -e '.status=="PASS" and .targets[0].symbol_detail and (.targets[0].regions|length)==4' "$destination/governance/self.json"
+# Native profile recovery runs independent approved variants on already -Os/LTO
+# Arduino sketches, using the same actual serial-protocol emulator as guided recovery.
+if [[ $1 == isp || $1 == firmata ]];then
+  cat > "$work/native.plan" <<'PLAN'
+adapter elf
+root app.elf
+build make -j2
+test avr-size app.elf
+oracle "$EMULATOR" app.elf "$SKETCH"
+variant prologues Makefile | FLAGS = -mmcu=atmega328p -Os -flto | FLAGS = -mmcu=atmega328p -Os -flto -mcall-prologues
+variant inline Makefile | FLAGS = -mmcu=atmega328p -Os -flto | FLAGS = -mmcu=atmega328p -Os -flto -fno-inline-small-functions
+variant loop Makefile | FLAGS = -mmcu=atmega328p -Os -flto | FLAGS = -mmcu=atmega328p -Os -flto -fno-tree-loop-optimize
+goal 1
+PLAN
+  native_status=0
+  "$bin" pr optimize "$work/native.plan" --out "$destination/native-recovery" --max-trials 3 || native_status=$?
+  test "$native_status" -le 1
+  jq -e '(.status=="FIT" or .status=="NO_FIT_FOUND") and (.trials|length)>=3 and any(.trials[];.measured)' "$destination/native-recovery/recovery.json"
+  if test -s "$destination/native-recovery/fit.patch";then git apply --check "$destination/native-recovery/fit.patch";fi
+fi
+if test -s "$destination/fit.patch";then
+  git apply "$destination/fit.patch"
+  # Avoid stale Make objects across revisions.
+  git clean -fdx -q -e .snipfit -e .config
+  bash -ec "$build" > "$destination/governance/head-build.log" 2>&1
+  "$bin" pr snapshot "$elf" --regions "$destination/regions.txt" --out "$destination/governance/head.tsv"
+else
+  cp "$destination/governance/base.tsv" "$destination/governance/head.tsv"
+fi
+gov="$destination/governance"
+"$bin" pr compare "$gov/base.tsv" "$gov/head.tsv" --max-growth 256MiB --max-writable-growth 256MiB --json "$gov/report.json" --summary "$gov/summary.md"
+jq -e '.status=="PASS" and .targets[0].symbol_detail' "$gov/report.json"
+"$bin" pr record "$gov/base.tsv" "$gov/history" baseline
+"$bin" pr record "$gov/head.tsv" "$gov/history" candidate
+"$bin" pr history "$gov/history" --out "$gov/history.html"
+test -s "$gov/history.html"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]];then cat "$gov/summary.md" >> "$GITHUB_STEP_SUMMARY";fi

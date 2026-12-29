@@ -1,6 +1,6 @@
 # Firmware size checks on every pull request
 
-Snipfit 1.5.0-dev adds a standalone C++ artifact comparison path and a GitHub composite action. Your SDK still builds the firmware. Snipfit reads its output without executing scripts or flashing hardware.
+Snipfit 1.6.0-dev adds a standalone C++ artifact comparison path and a GitHub composite action. Your SDK still builds the firmware. Snipfit reads its output without executing scripts or flashing hardware.
 
 ## Integrate in an existing build job
 
@@ -100,3 +100,7 @@ Add `recovery-profile: snipfit.fit` and `recover-target: '512'` to the compare s
 - The existing lab protocol supports same-device repeated checks. PR size measurements alone cannot establish equivalent behavior or timing. Do not place unreviewed PR builds on privileged physical test runners.
 
 The [native workflow](.github/workflows/native.yml) builds four upstream examples under two optimization settings. Its scope is real artifact comparison, not behavioral validation. See its Actions results for measured values and whether each build ran successfully.
+
+## New: region policies, attribution and local history
+
+For policy syntax, the native test-gated variant runner, private build history and portable CI commands, see [Enterprise governance](ENTERPRISE.md).
