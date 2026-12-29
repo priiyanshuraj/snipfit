@@ -45,6 +45,7 @@ int main(int argc,char** argv){
             cerr<<"\n";exit(1);
         }
     };
+    if(kind=="firmata")advance(30000000);
     if(kind=="grbl"){
         advance(2000000);
         if(bytes.find("Grbl 1.")==string::npos)return 1;
@@ -55,7 +56,7 @@ int main(int argc,char** argv){
         ask("0 ","\x14\x10");ask("1 ","AVR ISP");ask("A\x80 ","\x14");
         ask("0!","\x15");ask("0 ","\x14\x10");
     }else if(kind=="firmata"){
-        advance(28000000);
+        advance(29000000);
         ask("\xf9","\xf9");ask("\xf0\x79\xf7","\xf0\x79");
         ask("\xf0\x69\xf7","\xf0\x6a");ask("\xf0\x6b\xf7","\xf0\x6c");
     }else return 2;

@@ -3,7 +3,8 @@
 CORE = core/cores/arduino
 FLAGS = -mmcu=atmega328p -Os -flto -ffunction-sections -fdata-sections
 CPP = -DF_CPU=16000000UL -DARDUINO=10819 -DARDUINO_ARCH_AVR -DARDUINO_AVR_UNO -I$(CORE) -Icore/variants/standard -Icore/libraries/SPI/src -Icore/libraries/Wire/src -Icore/libraries/Wire/src/utility -Ifirmata -Iservo/src
-SOURCES := $(wildcard $(CORE)/*.c $(CORE)/*.cpp core/libraries/SPI/src/*.cpp core/libraries/Wire/src/*.cpp core/libraries/Wire/src/utility/*.c firmata/*.cpp servo/src/avr/*.cpp) sketch.cpp
+LIBS := $(if $(wildcard firmata/Firmata.h),core/libraries/Wire/src/*.cpp core/libraries/Wire/src/utility/*.c firmata/*.cpp servo/src/avr/*.cpp,core/libraries/SPI/src/*.cpp)
+SOURCES := $(wildcard $(CORE)/*.c $(CORE)/*.cpp $(LIBS)) sketch.cpp
 OBJECTS := $(addsuffix .o,$(SOURCES))
 all: app.elf
 app.elf: $(OBJECTS)

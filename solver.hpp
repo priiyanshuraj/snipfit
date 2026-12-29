@@ -56,7 +56,8 @@ struct Profile {
     set<string> required,scan;
     string probe,oracle,makefile,driver,cvar,lvar,gccLink,nativeObject;
     vector<pair<string,string>> functions;
-    map<string,U> limits;
+    map<string,U> limits,growth;
+    unsigned samples=1;
     U seconds=120, imageLimit=0;
     Profile()=default;
     explicit Profile(string path) {
@@ -68,7 +69,7 @@ struct Profile {
             istringstream row(line);
             string k,v; row>>k; getline(row,v); v=trim(v);
             check(!v.empty(),"Missing value for "+k);
-            if(k!="board" && k!="change" && k!="require" && k!="scan" && k!="limit" && k!="function")
+            if(k!="board" && k!="change" && k!="require" && k!="scan" && k!="limit" && k!="function" && k!="growth")
                 check(unique.insert(k).second,"Duplicate key "+k);
             istringstream fields(v);
             string extra;
@@ -94,6 +95,15 @@ struct Profile {
             }
             else if(k=="scan") scan.insert(pathName(v));
             else if(k=="probe") probe=v;
+            else if(k=="samples"){
+                auto n=number(v);check(n>0 && n<=20,"samples must be 1..20");samples=n;
+            }
+            else if(k=="growth"){
+                string key,n;fields>>key>>n;
+                check(safeName(key) && !(fields>>extra) && !n.empty() &&
+                      n.find_first_not_of("0123456789")==string::npos && number(n)<=100 &&
+                      growth.emplace(key,number(n)).second,"Expected growth METRIC PERCENT (0..100)");
+            }
             else if(k=="limit") {
                 string key,n;fields>>key>>n;
                 check(safeName(key) && key!="device" && key!="nonce" && key!="sha256" &&
@@ -127,6 +137,8 @@ struct Profile {
         check(gccLink.empty() || (!driver.empty() && cvar!=lvar),"gcc-link requires tune with distinct compile and link variables");
         check(functions.size()<=4 && (functions.empty() || !driver.empty()),"Up to four function selectors with tune");
         check(driver.empty() || (edits.empty() && scan.empty()),"Use tune separately from scan/change");
+        check(samples==1 || !probe.empty(),"samples requires a probe");
+        for(auto& [key,_]:growth)check(limits.contains(key),"Add an absolute limit for "+key);
         check(probe.empty()==limits.empty(),"Pair probe with at least one limit");
         check(edits.size()<=16 && boards.size()<=64,"Maximum 16 changes and 64 boards");
     }
@@ -213,6 +225,7 @@ struct Solver {
     map<string,map<string,U>> symbols;
     map<string,string> reference;
     vector<string> notes;
+    map<string,Result> labBaseline;
     #include "evidence.hpp"
     Solver(Profile p,string m,unsigned maxTrials,U target):profile(move(p)),mode(m),cap(maxTrials),recover(target) {}
     void snapshot(bool output=true) {
@@ -352,6 +365,23 @@ struct Solver {
             for(auto& sym:profile.required) if(!a.symbols.contains(sym)) {
                 r.status="MISSING_SYMBOL"; ofstream(out/r.log,ios::app)<<"\nMissing "<<sym<<"\n"; return r;
             }
+            if(!id && hardware && !profile.growth.empty()){
+                if(r.flash>b.fl || r.ram>b.rl || r.package>profile.imageLimit){
+                    r.status="INVALID_PROBE";r.reason="Relative checks need an in-budget baseline";return r;
+                }
+                auto before=readFile(dir/profile.elf);
+                auto pack=profile.image.empty()?string{}:readFile(dir/profile.image);
+                auto intact=[&](){
+                    regular(dir,profile.elf);
+                    if(!profile.image.empty())regular(dir,profile.image);
+                    return before==readFile(dir/profile.elf) && (profile.image.empty() || pack==readFile(dir/profile.image));
+                };
+                if(call(profile.test)){r.status="TEST_FAILED";return r;}
+                if(!intact()){r.status="ARTIFACT_CHANGED";return r;}
+                r.status="PASS";measure(r,dir,mask,id);
+                if(!intact())r.status="ARTIFACT_CHANGED";
+                if(r.status!="PASS")return r;
+            }
             if(r.flash>b.fl) r.status="FLASH";
             else if(r.ram>b.rl) r.status="RAM";
             else if(r.package>profile.imageLimit) r.status="PACKAGE";
@@ -371,7 +401,8 @@ struct Solver {
                 r.status=code==0?"PASS":(code==124 || code==137?"TIMEOUT":"TEST_FAILED");
                 regular(dir,profile.elf);
                 if(!profile.image.empty()) regular(dir,profile.image);
-                if(hardware && r.status=="PASS" && before==readFile(dir/profile.elf)) {
+                if(hardware && r.status=="PASS" && before==readFile(dir/profile.elf) &&
+                   (profile.image.empty() || package==readFile(dir/profile.image))) {
                     measure(r,dir,mask,id);
                     regular(dir,profile.elf);
                     if(!profile.image.empty()) regular(dir,profile.image);
@@ -475,6 +506,9 @@ struct Solver {
             if(!first)j<<',';
             first=false;j<<json(name)<<':'<<v;
         }
+        j<<"},\"samples\":"<<profile.samples<<",\"growth_percent\":{";
+        first=true;
+        for(auto& [k,v]:profile.growth){if(!first)j<<',';first=false;j<<json(k)<<':'<<v;}
         j<<"},\"confirmed\":[";
         ostringstream review;
         if(win>=0) {
@@ -521,7 +555,7 @@ struct Solver {
             md<<'\n';
         }
         if(hardware){
-            md<<"\n## Adapter readings\n\n";
+            md<<"\n## Adapter readings\n\nMaximum over "<<profile.samples<<" sample(s) per passing measurement.\n\n";
             for(size_t i=0;i<trials.size();++i)for(auto& r:trials[i].rows)
                 for(auto& [k,v]:r.metrics) md<<"- Trial "<<i<<" / "<<r.board<<" / "<<r.device
                     <<" / "<<k<<" = "<<v<<" (max "<<profile.limits.at(k)<<")\n";
@@ -570,6 +604,7 @@ struct Solver {
     }
     int solve(bool execute,string profileFile) {
         bool tune=!profile.driver.empty();
+        check(profile.growth.empty() || recover || percent,"Relative probe checks require a recovery goal");
         check(!strict || (!profile.oracle.empty() && (recover || percent)),"Strict recovery needs an oracle and a recovery goal");
         check(mode!="guided" || (tune && (recover || percent)),"Guided search needs tune and a recovery goal");
         if(tune)cout<<"Trace "<<profile.driver<<" on a clean build. Recipes are generated after measurement.\n";
@@ -636,6 +671,10 @@ struct Solver {
                 tried.insert(m);
             }
             attempt(m);
+            if(!m && !profile.growth.empty() && (labBaseline.size()!=profile.boards.size() ||
+                any_of(trials.front().rows.begin(),trials.front().rows.end(),[](auto& r){return r.status!="RECOVERY";}))){
+                report("INCOMPLETE",-1,1);throw runtime_error("No valid hardware reference.");
+            }
             if(!m && !profile.oracle.empty() && reference.size()!=profile.boards.size()){
                 report("INCOMPLETE",-1,1);throw runtime_error("No valid baseline oracle output.");
             }

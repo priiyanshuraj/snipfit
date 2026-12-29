@@ -57,7 +57,7 @@ elf out/klipper.elf
 tune Makefile avr-gcc CFLAGS CFLAGS_klipper.elf
 build make olddefconfig PYTHON=python3 && grep -qx CONFIG_MACH_atmega2560=y .config && make -j2 V=1 PYTHON=python3
 require main
-oracle avr-objcopy -O binary -j .text -j .data out/klipper.elf klipper.bin && node "$EMULATOR" klipper.bin
+oracle avr-objcopy -O binary -j .text -j .data out/klipper.elf klipper.bin && node "$EMULATOR" klipper.bin || { avr-objdump -d out/klipper.elf | grep -E '^[ ]*68:|<__vector_26>:|0x00[Cc]6' | head -6 >&2; exit 1; }
 test avr-size out/klipper.elf && test -s out/klipper.elf.hex
 PROFILE
   ;;
@@ -70,7 +70,7 @@ elf app.elf
 tune Makefile avr-gcc FLAGS FLAGS
 build make -j2
 require main
-oracle "$EMULATOR" app.elf "$SKETCH"
+oracle "$EMULATOR" app.elf "$SKETCH" || { avr-nm -n app.elf | awk '$1>="00000e00" && $1<="00001500"' | tail -8 >&2;exit 1; }
 test avr-size app.elf && avr-objdump -h app.elf | grep -q .text
 PROFILE
   ;;
@@ -100,6 +100,7 @@ fi
 echo "$repo $(git rev-parse HEAD)"
 grep -E 'CROSS|OPT|CFLAGS|LDFLAGS|COMPILE|\.elf|CONFIG|defconfig|^LD ' "$(awk '/^tune /{print $2}' ../target.fit)" | head -80
 if [[ $1 == micropython ]]; then
+  sed -n '/void Reset_Handler(void) {/,/^}/p' ports/minimal/main.c | head -60
   grep -E 'isr_vector|Reset_Handler|main\(|vector_table|reset_handler' ports/minimal/main.c || true
   grep -E '^[a-z].* (mp_binary_op|mp_execute_bytecode|mp_lexer_to_next|mp_parse)\(' py/{runtime,vm,lexer,parse}.c || true
   grep -E 'USART|UART|0x|CROSS|stdin|stdout' ports/minimal/uart_core.c || true;fi
@@ -117,7 +118,7 @@ if test -f "$dir/report.json"; then
     printf '## %s\n\n' "$repo" >> "$GITHUB_STEP_SUMMARY"
     cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
   fi
-  tail -15 "$dir/$(jq -r '.results[0].log' "$dir/report.json")" | cut -c1-200
+  tail -20 "$dir/$(jq -r '.results[0].log' "$dir/report.json")" | cut -c1-200
   if test -s "$dir/fit.patch"; then
     git apply --check "$dir/fit.patch"
     cp "$dir/fit.patch" "$destination/"

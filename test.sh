@@ -77,6 +77,20 @@ sed 's/^probe .*/probe "$VIRTUAL_PORT" "$SNIPFIT_TEST_BINARY"/' lab.fit > pty.fi
 expect 0 "$bin" recover 512 pty.fit --hardware --max-trials 2
 jq -e 'all(.results[]|select(.confirm);.metrics.latency_us==404 and (.device|startswith("PTY-")))' "$(report)/report.json" >/dev/null
 # Exercise the draft path against a local bare remote and a mock gh only.
+# Repeated measurements, a same-device reference and a slower but still
+# absolutely in-budget candidate. Baseline must fit for a comparative probe.
+sed 's/0x08000000 512/0x08000000 2KiB/' lab.fit >compare.fit
+printf 'samples 3\ngrowth latency_us 0\ngrowth current_ua 5\ngrowth stack_bytes 0\n' >>compare.fit
+expect 0 "$bin" recover 10% compare.fit --hardware --max-trials 2
+jq -e '.samples==3 and .growth_percent.latency_us==0 and all(.results[];.metrics.latency_us==375)' "$(report)/report.json" >/dev/null
+test "$(find "$(report)" -name '*.probe' | wc -l)" -eq 18
+sed '/^probe /cprobe v=375; if test "$SNIP_MASK" != 0 && test "$SNIP_SAMPLE" = 2;then v=410;fi;sh simulated-probe.sh | sed "s/375/$v/"' compare.fit >slower.fit
+expect 1 "$bin" recover 10% slower.fit --hardware --max-trials 2
+grep -q METRIC_REGRESSION capture
+test ! -e "$(report)/fit.patch"
+sed '/^probe /cprobe sh simulated-probe.sh | sed "s/SIM-/SIM-$SNIP_MASK-/"' compare.fit >swapped.fit
+expect 3 "$bin" recover 10% swapped.fit --hardware --max-trials 2
+grep -q INVALID_PROBE capture
 git init --bare -q "$work/remote.git"
 git remote add origin "$work/remote.git"
 mkdir fake

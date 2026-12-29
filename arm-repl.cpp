@@ -22,6 +22,15 @@ static void checked(uc_err e){if(e!=UC_ERR_OK)throw runtime_error(uc_strerror(e)
 static bool missing(uc_engine*,uc_mem_type,uint64_t addr,int,int64_t,void*){
     cerr<<"Unmapped 0x"<<hex<<addr<<"\n";return false;
 }
+// Acknowledge STM32F4 oscillator and PLL enables while the reset code waits.
+// This models ready states only, without claiming oscillator timing.
+static void clocks(uc_engine* u,uc_mem_type,uint64_t addr,int,int64_t,void*){
+    uint32_t v=0;
+    uc_mem_read(u,addr,&v,4);
+    if(addr==0x40023800)v|=((v|1)&0x15050001)<<1;
+    if(addr==0x40023808)v=(v&~12u)|((v&3)<<2);
+    uc_mem_write(u,addr,&v,4);
+}
 static void serial(uc_engine* u,uc_mem_type type,uint64_t addr,int size,int64_t value,void*){
     auto reg=addr&0x3ff;
     if(type==UC_MEM_READ){
@@ -51,7 +60,7 @@ int main(int argc,char** argv)try{
     checked(uc_open(UC_ARCH_ARM,(uc_mode)(UC_MODE_THUMB|UC_MODE_MCLASS),&u));
     checked(uc_mem_map(u,0x08000000,1024*1024,UC_PROT_ALL));
     checked(uc_mem_map(u,0x20000000,128*1024,UC_PROT_ALL));
-    checked(uc_mem_map(u,0x40000000,0x20000,UC_PROT_READ|UC_PROT_WRITE));
+    checked(uc_mem_map(u,0x40000000,0x30000,UC_PROT_READ|UC_PROT_WRITE));
     // The port configures the Cortex-M system control block during reset.
     checked(uc_mem_map(u,0xe000e000,0x1000,UC_PROT_READ|UC_PROT_WRITE));
     for(unsigned i=0;i<h.e_phnum;i++){
@@ -69,9 +78,10 @@ int main(int argc,char** argv)try{
     checked(uc_mem_read(u,0x08000000,vectors,sizeof vectors));
     if(vectors[0]<0x20000000 || vectors[0]>0x20020000 || !(vectors[1]&1) ||
        vectors[1]<0x08000001 || vectors[1]>=0x08100000)throw runtime_error("Invalid initial stack or Thumb reset address");
-    uc_hook fault,hook;
+    uc_hook fault,hook,clock;
+    checked(uc_hook_add(u,&clock,UC_HOOK_MEM_READ,(void*)clocks,nullptr,0x40023800,0x4002380b));
     checked(uc_hook_add(u,&fault,UC_HOOK_MEM_UNMAPPED,(void*)missing,nullptr,1,0));
-    checked(uc_hook_add(u,&hook,UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,(void*)serial,nullptr,0x40000000,0x4001ffff));
+    checked(uc_hook_add(u,&hook,UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,(void*)serial,nullptr,0x40011000,0x40011007));
     uint32_t sp=vectors[0];
     checked(uc_reg_write(u,UC_ARM_REG_SP,&sp));
     auto status=uc_emu_start(u,vectors[1],0,8000000,150000000);
