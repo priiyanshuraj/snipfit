@@ -1,0 +1,32 @@
+name: Firmware fit
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install cross compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Build and test
+        run: make test
+      - name: Cortex-M4 cross-link and host vectors
+        run: |
+          ./snipfit fit cortex.fit --run
+          cat "$(ls -td .snipfit/snipfit-* | head -1)/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snipfit-linux-x86_64
+          path: |
+            snipfit
+            .snipfit/*/summary.md
+            .snipfit/*/report.json
+            .snipfit/*/fit.patch
+          include-hidden-files: true
