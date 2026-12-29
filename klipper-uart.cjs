@@ -26,7 +26,10 @@ cpu.readHooks[0x85] = () => (cpu.cycles>>11)&255;
 while (cpu.cycles < 2000000 && tx.length < 64) {
   if (cpu.cycles>=ready) {
     cpu.data[0xc0] |= 0x20;
-    if (cpu.data[0xc1]&32) cpu.queueInterrupt(empty);
+    if ((cpu.data[0xc1]&32) && (cpu.data[0x5f]&128)) cpu.queueInterrupt(empty);
+  }
+  if(cpu.cycles<60 || cpu.cycles%100000===0) {
+    if(cpu.cycles%100000===0) console.error('PC/UCSR0B/SP',cpu.pc,cpu.data[0xc1],cpu.SP);
   }
   avrInstruction(cpu);
   cpu.tick();

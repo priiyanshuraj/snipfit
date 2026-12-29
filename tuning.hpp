@@ -6,7 +6,7 @@ struct Trace {
     map<string,unsigned> cc,ld;
     bool complete() const {return compile && link;}
     static bool relevant(const string& s) {
-        return s.starts_with("-O") || s.starts_with("-flto") || s=="-fno-lto" ||
+        return s.starts_with("-fno-") || s.starts_with("-O") || s.starts_with("-flto") || s=="-fno-lto" ||
                s.ends_with("-sections") || s.starts_with("-finline") ||
                s.starts_with("-fno-inline") || s=="-mrelax" || s=="-mno-relax" ||
                s=="-mcall-prologues" || s=="-mno-call-prologues" ||
@@ -68,7 +68,7 @@ struct Trace {
     }
 };
 inline void addRecipes(Profile& p,const map<string,Trace>& base,const fs::path& root,
-                       const map<string,map<string,U>>& sizes,vector<string>& notes) {
+                       const map<string,map<string,U>>& sizes,vector<string>& notes,bool guided) {
     regular(root,p.makefile);
     auto seen=[&](const string& f,bool link=false){
         for(auto& [_,t]:base)if((link?t.ld:t.cc).contains(f))return true;
@@ -147,6 +147,14 @@ inline void addRecipes(Profile& p,const map<string,Trace>& base,const fs::path& 
     for(string option:{"-fno-inline-functions-called-once","-fno-inline-small-functions",
                        "-fno-tree-loop-optimize","-fno-guess-branch-probability"})
         if(!seen(option))recipe("pass"+to_string(p.edits.size()),option,"","Try "+option);
+    if(guided) {
+        for(string flag:{"-fno-inline","-fno-tree-scev-cprop","-fno-tree-switch-conversion",
+                         "-fno-ipa-cp","-fno-move-loop-invariants","-fno-caller-saves",
+                         "-fno-jump-tables","-fno-tree-dominator-opts","-fno-ipa-sra"}){
+            if(p.edits.size()>=16)break;
+            if(!seen(flag))recipe("pass"+to_string(p.edits.size()),flag,"","Try "+flag);
+        }
+    }
     check(p.edits.size()<=16,"Too many recipes, narrow the function list");
 }
 inline string rejection(const Profile& p,unsigned mask,const Trace& t,const Trace& base){

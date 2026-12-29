@@ -94,3 +94,15 @@ run 0 recover 1 --max-trials 2 --smallest
 jq -e '.smallest and .winner==1 and (.results[0].trace|contains("1 direct ld")) and (.results[-1].trace|contains("0 direct ld"))' "$dir/report.json" >/dev/null
 git apply --check "$dir/fit.patch"
 echo 'PASS: direct linker detection and opt-in driver migration'
+run 0 recover 10% --strict --method guided --max-trials 19
+jq -e '.recover_percent==10 and .strict and .smallest and .confirmed[0].target_bytes==4 and .confirmed[0].flash_saved>=4 and (.results|length)==20 and ([.results[]|select(.confirm==false)|.mask]|unique|length)==19' "$dir/report.json" >/dev/null
+run 1 recover 99% --strict --method guided --max-trials 3
+test ! -e "$dir/fit.patch"
+sed 's|^oracle .*|oracle date +%s%N|' snipfit.fit >unstable.fit
+run 3 recover 10% unstable.fit --strict --max-trials 2
+grep -q UNSTABLE_REFERENCE log
+sed '/^oracle/d' snipfit.fit >nocheck.fit
+run 3 recover 10% nocheck.fit --strict
+grep -q 'needs an oracle' log
+run 3 recover 101% --strict
+echo 'PASS: percentage goals, deterministic baseline and guided combinations'

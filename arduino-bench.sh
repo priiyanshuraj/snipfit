@@ -8,17 +8,18 @@ fetch_tree() {
   git -C "$path" fetch -q --depth 1 "https://github.com/$repo.git" "$rev"
   local hash
   hash=$(git -C "$path" rev-parse 'FETCH_HEAD^{commit}')
+  test "$rev" = "$hash"
   echo "$repo $hash" | tee -a "$destination/sources.txt"
   git -C "$path" archive "$hash" | tar xf - -C "$path"
   rm -rf "$path/.git"
 }
-fetch_tree core arduino/ArduinoCore-avr 1.8.6
+fetch_tree core arduino/ArduinoCore-avr 42fa4a1ea1b1b11d1cc0a60298e529d37f9d14bd
 if [[ $1 == isp ]];then
-  fetch_tree examples arduino/arduino-examples HEAD
+  fetch_tree examples arduino/arduino-examples 50b66a3ce1e4e5e69cd96d3af5ca41a3383b311a
   sketch=$(find examples -name ArduinoISP.ino -print -quit)
 else
-  fetch_tree firmata firmata/arduino 2.5.9
-  fetch_tree servo arduino-libraries/Servo 1.2.2
+  fetch_tree firmata firmata/arduino c285135275c4dd4f0d0bbf82da3c5844a29eaf07
+  fetch_tree servo arduino-libraries/Servo 8297c322120d9eb21478eb48f1f3d80219b9d800
   sketch=firmata/examples/StandardFirmata/StandardFirmata.ino
 fi
 test -s "$sketch"

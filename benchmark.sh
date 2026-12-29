@@ -106,7 +106,7 @@ if [[ $1 == micropython ]]; then
 "$bin" discover ../target.fit
 start=$SECONDS
 status=0
-"$bin" recover 1 ../target.fit --smallest --max-trials 16 | tee "$work/log" || status=$?
+"$bin" recover 1 ../target.fit --method guided --strict --max-trials "${TRIALS:-36}" | tee "$work/log" || status=$?
 dir=$(sed -n 's/^Report //p' "$work/log")
 echo "Wall seconds: $((SECONDS-start))"
 if test -f "$dir/report.json"; then
@@ -117,15 +117,16 @@ if test -f "$dir/report.json"; then
     printf '## %s\n\n' "$repo" >> "$GITHUB_STEP_SUMMARY"
     cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
   fi
-  tail -8 "$dir/$(jq -r '.results[0].log' "$dir/report.json")" | cut -c1-200
+  tail -15 "$dir/$(jq -r '.results[0].log' "$dir/report.json")" | cut -c1-200
   if test -s "$dir/fit.patch"; then
     git apply --check "$dir/fit.patch"
     cp "$dir/fit.patch" "$destination/"
     cat "$dir/fit.patch"
   fi
-  jq -e '.results[0].flash > 0 and .results[0].behavior=="reference" and .examined>1 and any(.results[];.behavior=="matched") and (.status=="NO_FIT_FOUND" or (.status=="FIT" and .results[-1].confirm and .results[-1].behavior=="matched"))' "$dir/report.json" >/dev/null || status=3
+  jq '.confirmed[] | {board,flash_saved,ram_saved,percent:(100*.flash_saved/(.flash+.flash_saved)),reached_ten_percent:(10*.flash_saved>=.flash+.flash_saved)}' "$dir/report.json" | tee "$destination/savings.json"
+  jq -e '.strict and .results[0].flash > 0 and .results[0].behavior=="reference" and .examined>1 and any(.results[];.behavior=="matched") and (.status=="NO_FIT_FOUND" or (.status=="FIT" and .results[-1].confirm and .results[-1].behavior=="matched"))' "$dir/report.json" >/dev/null || status=3
   while read -r log;do
-    echo "$log";grep -E "error:|undefined reference|Error:|UART0|mismatch|Invalid|invalid" "$dir/$log" | head -14 | cut -c1-300 || true; tail -8 "$dir/$log" | cut -c1-250
+    echo "$log";grep -E "error:|undefined reference|Error:|UART0|mismatch|Invalid|invalid" "$dir/$log" | head -14 | cut -c1-300 || true; tail -14 "$dir/$log" | cut -c1-250
   done < <(jq -r '.results[]|select(.status!="PASS" and .status!="RECOVERY")|.log' "$dir/report.json" | head -3)
 fi
 if [[ $status -gt 1 ]];then exit "$status";fi

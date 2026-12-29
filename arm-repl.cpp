@@ -19,6 +19,9 @@ static void query(string expression, int value) {
 static string output;
 static size_t pos;
 static void checked(uc_err e){if(e!=UC_ERR_OK)throw runtime_error(uc_strerror(e));}
+static bool missing(uc_engine*,uc_mem_type,uint64_t addr,int,int64_t,void*){
+    cerr<<"Unmapped 0x"<<hex<<addr<<"\n";return false;
+}
 static void serial(uc_engine* u,uc_mem_type type,uint64_t addr,int size,int64_t value,void*){
     auto reg=addr&0x3ff;
     if(type==UC_MEM_READ){
@@ -49,6 +52,8 @@ int main(int argc,char** argv)try{
     checked(uc_mem_map(u,0x08000000,1024*1024,UC_PROT_ALL));
     checked(uc_mem_map(u,0x20000000,128*1024,UC_PROT_ALL));
     checked(uc_mem_map(u,0x40000000,0x20000,UC_PROT_READ|UC_PROT_WRITE));
+    // The port configures the Cortex-M system control block during reset.
+    checked(uc_mem_map(u,0xe000e000,0x1000,UC_PROT_READ|UC_PROT_WRITE));
     for(unsigned i=0;i<h.e_phnum;i++){
         Elf32_Phdr p{};
         f.seekg(h.e_phoff+sizeof(p)*i);
@@ -64,7 +69,8 @@ int main(int argc,char** argv)try{
     checked(uc_mem_read(u,0x08000000,vectors,sizeof vectors));
     if(vectors[0]<0x20000000 || vectors[0]>0x20020000 || !(vectors[1]&1) ||
        vectors[1]<0x08000001 || vectors[1]>=0x08100000)throw runtime_error("Invalid initial stack or Thumb reset address");
-    uc_hook hook;
+    uc_hook fault,hook;
+    checked(uc_hook_add(u,&fault,UC_HOOK_MEM_UNMAPPED,(void*)missing,nullptr,1,0));
     checked(uc_hook_add(u,&hook,UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,(void*)serial,nullptr,0x40000000,0x4001ffff));
     uint32_t sp=vectors[0];
     checked(uc_reg_write(u,UC_ARM_REG_SP,&sp));

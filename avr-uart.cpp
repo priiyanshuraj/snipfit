@@ -37,6 +37,7 @@ int main(int argc,char** argv){
         for(unsigned char b:query){avr_raise_irq(rx,b);advance(20000);}
         advance(420000);
         if(bytes.substr(from).find(expected)==string::npos){
+            cerr<<"UART ctrl "<<unsigned(avr->data[0xc1])<<" pc "<<avr->pc<<" bytes "<<bytes.size()<<" initial "<<bytes.substr(0,45)<<"\n";
             cerr<<"Response mismatch, request and response (hex):";
             for(unsigned char b:query)cerr<<" "<<hex<<int(b);
             cerr<<" ->";
@@ -54,7 +55,7 @@ int main(int argc,char** argv){
         ask("0 ","\x14\x10");ask("1 ","AVR ISP");ask("A\x80 ","\x14");
         ask("0!","\x15");ask("0 ","\x14\x10");
     }else if(kind=="firmata"){
-        advance(8000000);
+        advance(28000000);
         ask("\xf9","\xf9");ask("\xf0\x79\xf7","\xf0\x79");
         ask("\xf0\x69\xf7","\xf0\x6a");ask("\xf0\x6b\xf7","\xf0\x6c");
     }else return 2;
