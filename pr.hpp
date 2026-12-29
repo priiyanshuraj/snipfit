@@ -279,8 +279,11 @@ inline int compare(const fs::path& before,const fs::path& after,U growth,U write
     return pass?0:1;
 }
 #include "pr-history.hpp"
+#include "pr-fleet.hpp"
 #include "pr-optimize.hpp"
 inline int command(const vector<string>& args){
+    if(args.size()==5&&args[1]=="fleet"&&args[3]=="--out")return fleetDashboard(args[2],args[4]);
+    if(args.size()==7&&args[1]=="record"&&args[5]=="--stack"){record(args[2],args[3],args[4],args[6]);return 0;}
     if(args.size()==7&&args[1]=="optimize"&&args[3]=="--out"&&args[5]=="--max-trials")return optimizeNative(args[2],args[4],number(args[6]));
     if(args.size()==5&&args[1]=="optimize"&&args[3]=="--out")return optimizeNative(args[2],args[4],16);
     if(args.size()==5&&args[1]=="record"){record(args[2],args[3],args[4]);return 0;}

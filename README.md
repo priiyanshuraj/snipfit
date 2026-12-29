@@ -1,10 +1,12 @@
 # Snipfit
 
-**Find a patch that fits your firmware into flash and RAM.**
+**Every PR. Every board. Every byte accounted for.**
+
+Open-source firmware memory governance and optimization. Measure flash, static RAM and compiler stack evidence, enforce hardware budgets in CI, and search for reviewable smaller builds. No account or upload required. The entire core, stack analysis and fleet dashboard are Apache 2.0.
 
 [![Firmware fit](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml/badge.svg)](https://github.com/priiyanshuraj/snipfit/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-[3D walkthrough](https://snipfit-cli.vercel.app) · [Product plan](PRD.md) · [Profile reference](GUIDE.md) · [Tests](test.sh)
+[3D walkthrough](https://snipfit-cli.vercel.app) · [Enterprise guide](ENTERPRISE.md) · [Stack & fleet](STACK.md) · [Comparison](COMPARE.md) · [Benchmarks](BENCHMARKS.md)
 
 In the bundled Mini example, two functions use the same lookup table. Change either one to a smaller implementation and the firmware **grows by 64 bytes**. Change both and the linker can finally throw out the table.
 
@@ -12,7 +14,7 @@ Snipfit tries those combinations in temporary copies of your Git commit. It chec
 
 ## Enforce firmware budgets on every PR
 
-**New in 1.6.0-dev.** Add Snipfit to your existing CI build job. Capture the base firmware and compare the candidate, with configurable image and writable footprint budgets.
+**Available in 1.7.0-dev.** Add Snipfit to your existing CI build job. Capture the base firmware and compare the candidate, with configurable image and writable footprint budgets.
 
 ```yaml
 - uses: priiyanshuraj/snipfit@main
@@ -30,6 +32,32 @@ Native artifact adapters support **Zephyr, ESP-IDF, PlatformIO and STM32Cube**. 
 
 [Enterprise governance and native recovery](ENTERPRISE.md) · [Complete CI setup and native build recipes](PR-CI.md) · [Native workflow](.github/workflows/native.yml)
 
+## Stack evidence and fleet governance
+
+```sh
+# Build with -fstack-usage (GCC or Clang), then inspect the compiler output.
+snipfit stack build --frame-limit 512 --json stack.json --snapshot stack.tsv
+# Attach evidence from the same build to the shared private ledger.
+snipfit pr snapshot build --regions memory-policy.txt --out firmware.tsv
+snipfit pr record firmware.tsv fleet/sensor-fw "$COMMIT_SHA" --stack stack.tsv
+snipfit pr fleet fleet --out fleet.html
+```
+
+Optional reviewed GCC call-graph policy adds root-specific budgets, longest call-chain attribution and incomplete-evidence rejection. The dashboard collates real project/target snapshots, stack status, image history, region limits and symbol deltas in a standalone searchable HTML file. Host behind your existing enterprise authentication; no required server or metered license. [Stack and fleet guide](STACK.md) · [Interactive public fixture demo](https://snipfit-cli.vercel.app/fleet-demo.html).
+
+## Why Snipfit?
+
+| Need | Snipfit |
+|---|---|
+| Know what changed | Symbol/section differences and address-range policies |
+| Keep every PR within limits | Native SDK adapters and CI exit codes |
+| Get memory back | Guided flag search and reviewed variant experiments |
+| Check the candidate | Configured behavior oracle, clean rebuild and image digest |
+| Govern an entire fleet | Local immutable revision ledgers and static multi-project dashboard |
+| Keep evidence sovereign | Apache 2.0 CLI, no required external data upload |
+
+Compared with memory-monitoring tools, the key differentiator is verified recovery experiments. MemBrowse has a more mature centralized portal and linker-script integration; Puncover has deeper disassembly drill-down. [Detailed, sourced comparison](COMPARE.md).
+
 ## Can you recover 10% without changing the tested behavior?
 
 Build the development version from source with `make`. In your firmware repository, use a [board profile](TUNING.md) with the compiler, memory limits, a deterministic test program (`oracle`) and the image you flash.
@@ -40,19 +68,19 @@ snipfit recover 10% --method guided --strict --max-trials 36
 
 Snipfit measures compiler flags, tries combinations around the smallest successful builds and rejects output differences or static RAM growth. It produces a reviewable patch only when every board reaches the target and the winner passes a clean rebuild. With an `image` entry, the rebuilt image must have the same SHA-256 as the winner.
 
-**One of five upstream builds cleared 10%.** For this comparison we asked for at least one byte back, so smaller improvements are visible too. Each target ran 36 configurations plus a clean confirmation. No firmware features were disabled.
+**One of five upstream builds cleared 10%.** For this comparison we asked for at least one byte back, so smaller improvements are visible too. Each target explored up to 36 configurations plus a clean confirmation. The table shows the separate independent rebuild, not the isolated recovery run. No firmware features were disabled.
 
 | Firmware | Original flash | Selected flash | Saved | Static RAM before → after |
 |---|---:|---:|---:|---:|
-| Klipper | 33,160 B | 29,380 B | **3,780 B (11.40%)** | 408 → 408 B |
+| Klipper | 33,142 B | 29,388 B | **3,754 B (11.33%)** | 408 → 408 B |
 | ArduinoISP | 4,848 B | 4,580 B | 268 B (5.53%) | 493 → 493 B |
 | Grbl | 29,738 B | 28,430 B | 1,308 B (4.40%) | 1,633 → 1,633 B |
-| MicroPython minimal | 66,416 B | 63,812 B | 2,604 B (3.92%) | 2,504 → 2,500 B |
+| MicroPython minimal | 66,416 B | 63,816 B | 2,600 B (3.91%) | 2,504 → 2,500 B |
 | StandardFirmata | 13,484 B | 13,010 B | 474 B (3.52%) | 1,016 → 1,016 B |
 
-[Verified run](https://github.com/priiyanshuraj/snipfit/actions/runs/52479856314) · [Reproduction and test coverage](BENCHMARKS.md#guided-search-on-five-firmware-builds) · [Check a physical fixture](RECOVERY.md#compare-timing-current-and-stack-against-the-same-board)
+[Verified run](https://github.com/priiyanshuraj/snipfit/actions/runs/52511233017) · [Reproduction and test coverage](BENCHMARKS.md#guided-search-on-five-firmware-builds) · [Check a physical fixture](RECOVERY.md#compare-timing-current-and-stack-against-the-same-board)
 
-Klipper started at `-O2` with LTO. The same winning build saved 5.26% versus the `-Os` trial. The Arduino sketches use a pinned Uno benchmark harness. These results cover specific emulated exchanges and workloads. Verify timing, power and hardware behavior on your own boards.
+Klipper started at `-O2` with LTO. A previous recorded recovery run saved 5.26% versus its `-Os` trial. The Arduino sketches use a pinned Uno benchmark harness. These results cover specific emulated exchanges and workloads. Verify timing, power and hardware behavior on your own boards.
 
 ## Previous preview 1.2.0-rc.1 · find candidate edits automatically
 

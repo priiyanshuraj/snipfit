@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "quick.hpp"
+#include "stack.hpp"
 #include "pr.hpp"
 #include "serial.hpp"
 using namespace sf;
@@ -28,8 +29,10 @@ int main(int argc,char** argv) try {
   snipfit pr snapshot ROOT [--adapter auto|zephyr|esp-idf|platformio|stm32cube|elf] [--target ID] [--regions FILE] [--out FILE]
   snipfit pr compare BASE HEAD [--max-growth BYTES] [--max-writable-growth BYTES] [--flash-limit BYTES] [--writable-limit BYTES] [--summary FILE] [--json FILE]
   snipfit pr optimize PROFILE --out DIR [--max-trials N]
-  snipfit pr record SNAPSHOT HISTORY_DIR REVISION
+  snipfit pr record SNAPSHOT HISTORY_DIR REVISION [--stack STACK.tsv]
   snipfit pr history HISTORY_DIR --out REPORT.html
+  snipfit stack BUILD [--frame-limit BYTES] [--policy FILE] [--json FILE] [--snapshot FILE] [--summary FILE]
+  snipfit pr fleet FLEET_DIR --out REPORT.html
   snipfit serial PORT BAUD    Lab adapter for a dedicated SNIPFIT/1 controller
   snipfit discover [FILE.fit]  Preview candidates without running build commands
   snipfit recover 10% [FILE.fit] --method guided --strict --max-trials 32
@@ -54,6 +57,7 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
 --run executes trusted project commands against copies of Git HEAD.
 )"; return 0;
     }
+    if(!a.empty() && a[0]=="stack") return sf::stack::command(a);
     if(!a.empty() && a[0]=="pr") return pr::command(a);
     if(a.size()==1 && a[0]=="demo") return demo();
     if(a.size()==1 && a[0]=="init") return initProfile();
@@ -79,7 +83,7 @@ Sizes are bytes, 0x hex, KiB or MiB. Fit previews unless --run is given.
         a.front()="fit";
     }
     simplify(a);
-    if(a[0]=="--version") { cout<<"snipfit 1.6.0-dev\n"; return 0; }
+    if(a[0]=="--version") { cout<<"snipfit 1.7.0-dev\n"; return 0; }
     if(a[0]=="check" && a.size()==7) {
         Image img(a[1]);
         U f=img.flash.span(number(a[2])),r=img.ram.span(number(a[4]));

@@ -16,23 +16,27 @@ inline vector<string> ledgerIndex(const fs::path& dir){
     while(getline(in,line)){auto id=revision(line);check(seen.insert(id).second&&ids.size()<10000,"Invalid or full history");ids.push_back(id);}
     return ids;
 }
-inline void record(const fs::path& snapshot,const fs::path& dir,const string& rev){
+inline void record(const fs::path& snapshot,const fs::path& dir,const string& rev,const string& stackPath=""){
     auto rows=load(snapshot);(void)rows;auto id=revision(rev);
+    if(!stackPath.empty())(void)stack::loadSummary(stackPath);
     fs::create_directories(dir);
     auto lock=dir/".write-lock";
     check(fs::create_directory(lock),"History locked; wait for writer or clear a stale lock after inspection");
     struct Unlock{fs::path p;~Unlock(){error_code ec;fs::remove_all(p,ec);}} unlock{lock};
     auto ids=ledgerIndex(dir);
-    auto dest=dir/(id+".tsv");
+    auto dest=dir/(id+".tsv");auto stackDest=dir/(id+".stack.tsv");
     if(find(ids.begin(),ids.end(),id)!=ids.end()){
         check(file(dest)&&readFile(dest,64<<20)==readFile(snapshot,64<<20),"Revision already recorded with different artifact");
+        check(stackPath.empty()?!fs::exists(stackDest):(file(stackDest)&&readFile(stackDest,4096)==readFile(stackPath,4096)),"Revision already recorded with different stack evidence");
         cout<<"Revision already recorded: "<<id<<'\n';return;
     }
-    check(!fs::exists(dest),"Orphan revision record; inspect history before repairing");
+    check(!fs::exists(dest)&&!fs::exists(stackDest),"Orphan revision record; inspect history before repairing");
     check(ids.size()<10000,"History full");
     fs::copy_file(snapshot,lock/"snapshot.tsv");
+    if(!stackPath.empty())fs::copy_file(stackPath,lock/"stack.tsv");
     ofstream index(lock/"index.txt");for(auto& x:ids)index<<x<<'\n';index<<id<<'\n';index.close();check(bool(index),"Cannot write history");
     fs::rename(lock/"snapshot.tsv",dest);
+    if(!stackPath.empty())fs::rename(lock/"stack.tsv",stackDest);
     fs::rename(lock/"index.txt",dir/"index.txt");
     cout<<"Recorded "<<id<<'\n';
 }
