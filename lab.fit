@@ -1,0 +1,13 @@
+# SIMULATION ONLY. Replace probe with a real lab adapter before using on devices.
+board mini 0x08000000 512 0x20000000 512
+board plus 0x08000000 512 0x20000000 512
+elf demo.elf
+require packet
+require record
+build sh build.sh
+test g++ -std=c++17 -Os vectors.cpp demo.cpp lookup.cpp -o vectors && ./vectors
+scan demo.cpp
+probe sh simulated-probe.sh
+limit latency_us 500
+limit current_ua 2500
+limit stack_bytes 512

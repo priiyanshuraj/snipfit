@@ -8,6 +8,8 @@ trap 'rm -rf "$work"' EXIT
 git archive HEAD | tar xf - -C "$work"
 cd "$work"
 git init -q
+git config user.name fixture
+git config user.email fixture@example.invalid
 git add .
 commit() { git -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture; }
 commit
@@ -23,9 +25,109 @@ expect() {
   n=$((n+1))
 }
 report() { sed -n 's/^Report //p' capture; }
+(
+mkdir recipes; cd recipes; git init -q
+printf 'CFLAGS = -O3\nLDFLAGS = -Wl,-Map,firmware.map\n' >Makefile
+printf 'CONFIG_SPEED_OPTIMIZATIONS=y\nCONFIG_LOG=y\n' >prj.conf
+printf 'set(CMAKE_BUILD_TYPE Release)\n' >CMakeLists.txt
+git add Makefile prj.conf CMakeLists.txt; commit
+"$bin" discover > capture
+grep -q 'Discovered 4' capture
+grep -q MinSizeRel capture
+grep -q -- --gc-sections capture
+grep -q CONFIG_SIZE_OPTIMIZATIONS capture
+! grep -q CONFIG_LOG capture
+)
+n=$((n+1))
+expect 0 "$bin" discover
+grep -q 'Scan only' capture
+expect 0 "$bin" discover auto.fit
+grep -q 'Discovered 2 candidate' capture
+expect 0 "$bin" recover 512 auto.fit --preview
+test ! -d .snipfit
+expect 3 "$bin" recover 0 auto.fit
+expect 3 "$bin" recover 32KB auto.fit
+expect 3 "$bin" serial /dev/null 115200
+expect 1 "$bin" recover 32KiB auto.fit
+jq -e '.complete and .winner==null' "$(report)/report.json" >/dev/null
+expect 0 "$bin" recover 512 auto.fit --max-trials 2
+jq -e '.automatic and (.complete|not) and .winner==3 and (.confirmed|length)==2 and all(.confirmed[]; .flash_saved>=512)' "$(report)/report.json" >/dev/null
+git apply --check "$(report)/fit.patch"
+test -s "$(report)/review.md"
+sed 's|^probe .*|probe sh simulated-probe.sh \| sed "s/^sha256 .*/sha256 wrong/"|' lab.fit > wrong.fit
+expect 3 "$bin" recover 512 wrong.fit --hardware --max-trials 2
+grep -q INVALID_PROBE capture
+expect 3 "$bin" recover 512 lab.fit
+expect 3 "$bin" recover 512 auto.fit --hardware
+expect 0 "$bin" recover 512 lab.fit --hardware --max-trials 2
+jq -e '.hardware_requested and all(.results[] | select(.confirm); .metrics.latency_us==375 and (.sha256|length)==64)' "$(report)/report.json" >/dev/null
+sed 's/latency_us 500/latency_us 300/' lab.fit > limits.fit
+expect 1 "$bin" recover 512 limits.fit --hardware --max-trials 2
+grep -q LIMIT_EXCEEDED capture
+test ! -f "$(report)/fit.patch"
+sed 's/^probe .*/probe sh simulated-probe.sh | sed "s|^nonce .*|nonce stale|"/' lab.fit > stale.fit
+expect 3 "$bin" recover 512 stale.fit --hardware --max-trials 2
+grep -q INVALID_PROBE capture
+sed 's/^probe .*/probe sh simulated-probe.sh | grep -v stack_bytes/' lab.fit > missing.fit
+expect 3 "$bin" recover 512 missing.fit --hardware --max-trials 2
+grep -q INVALID_PROBE capture
+g++ -std=c++20 serial-test.cpp -lutil -o virtual-port
+export SNIPFIT_TEST_BINARY="$bin" VIRTUAL_PORT="$work/virtual-port"
+sed 's/^probe .*/probe "$VIRTUAL_PORT" "$SNIPFIT_TEST_BINARY"/' lab.fit > pty.fit
+expect 0 "$bin" recover 512 pty.fit --hardware --max-trials 2
+jq -e 'all(.results[]|select(.confirm);.metrics.latency_us==404 and (.device|startswith("PTY-")))' "$(report)/report.json" >/dev/null
+# Exercise the draft path against a local bare remote and a mock gh only.
+git init --bare -q "$work/remote.git"
+git remote add origin "$work/remote.git"
+mkdir fake
+cat >fake/gh <<'GH'
+#!/bin/sh
+set -eu
+if [ "$1" = auth ]; then exit 0; fi
+test "$1 $2 $3" = 'pr create --draft'
+test -s "${11}"
+printf '%s\n' "$@" > "$DRAFT_ARGS"
+GH
+chmod +x fake/gh
+export DRAFT_ARGS="$work/draft.args"
+PATH="$work/fake:$PATH" expect 0 "$bin" recover 512 auto.fit --draft-pr main --max-trials 2
+grep -qx -- '--draft' draft.args
+test "$(git --git-dir="$work/remote.git" branch --list | wc -l)" -eq 1
+git diff --exit-code
+# Synthetic compile stress case. Real linker and 48 KiB of dead constants.
+mkdir stress
+(
+cd stress
+git init -q
+git config user.name fixture
+git config user.email fixture@example.invalid
+cat >Makefile <<'MAKE'
+CFLAGS = -O2 -ffreestanding -fno-pie -fno-asynchronous-unwind-tables
+all:
+	gcc $(CFLAGS) -nostdlib -static -Wl,--gc-sections,--build-id=none,-T,firm.ld code.c -o app.elf
+MAKE
+cat >code.c <<'C'
+const unsigned char unused[49152]={42};
+const unsigned char retained[6]={42};
+volatile unsigned index_value;
+int packet(void){return retained[index_value%6];}
+C
+sed -e 's/LENGTH = 16K/LENGTH = 128K/' -e '/EXTERN/d' ../demo.ld >firm.ld
+cat >snipfit.fit <<'PROFILE'
+board test 0x08000000 128KiB 0x20000000 1KiB
+build make
+test nm app.elf | grep -q retained
+elf app.elf
+PROFILE
+git add Makefile code.c firm.ld snipfit.fit
+commit
+"$bin" recover 32KiB > log
+jq -e '.winner==1 and .confirmed[0].flash_saved>=32768' "$(sed -n 's/^Report //p' log)/report.json" >/dev/null
+git diff --exit-code
+)
+n=$((n+1))
 
 expect 0 "$bin" fit demo.fit
-test ! -d .snipfit
 expect 3 "$bin" fit demo.fit --max-trials -1
 expect 3 "$bin" fit demo.fit --recover 5KB
 expect 3 "$bin" inspect demo.fit
