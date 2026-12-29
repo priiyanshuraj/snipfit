@@ -32,14 +32,13 @@ while (cpu.cycles < 2000000 && tx.length < 64) {
     }
   }
   if(cpu.pc===0x34)++entered;
-  if(entered===1 && irqs===1 && process.env.TRACE_ISR)console.error('ISR',cpu.pc,rom[cpu.pc].toString(16));
   avrInstruction(cpu);
   cpu.tick();
   if (tx.length && cpu.cycles-last>32000) break;
 }
 console.error('irqs',irqs,entered,'SP',cpu.SP,'UCSR',cpu.data[0xc1],'sreg',cpu.data[0x5f]);
 console.error('UART0 writes',Buffer.from(tx).toString('hex'),'cycles',cpu.cycles,'pc',cpu.pc);
-if(tx.length!==6 || tx[0]!==6 || (tx[1]&0xf0)!==0x10 || tx[5]!==0x7e)throw Error('invalid startup frame');
+if(!entered || tx.length!==6 || tx[0]!==6 || (tx[1]&0xf0)!==0x10 || tx[5]!==0x7e)throw Error('invalid startup frame');
 let crc=0xffff;
 for(const b of tx.slice(0,-3)){
   crc^=b;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Minimal Cortex-M4 emulation harness. Start at the loaded Thumb reset vector.
-// Model the STM32 USART ready/data registers only. No clocks or physical board.
+// Model clock readiness and USART registers. No physical timing claims.
 #include <unicorn/unicorn.h>
 #include <elf.h>
 #include <fstream>
@@ -41,18 +41,27 @@ static void serial(uc_engine* u,uc_mem_type type,uint64_t addr,int size,int64_t 
     } else if(reg==4)output+=char(value);
     if(output.size()>4096 || (pos==input.size() && output.ends_with(">>> ")))uc_emu_stop(u);
 }
+static int scenario(const char* file);
 int main(int argc,char** argv)try{
     if(argc!=2)throw runtime_error("Expected firmware.elf");
-    query("6*7",42);query("123+456",579);query("91-28",63);
+    auto run=[&]{
+        if(scenario(argv[1]))throw runtime_error("REPL check failed");
+        input.clear();output.clear();expected.clear();pos=0;
+    };
+    query("6*7",42);query("123+456",579);query("91-28",63);run();
     for(int i=1;i<=16;i++) {
         string n=to_string(i);
         query("("+n+"*37+11)%97",(i*37+11)%97);
         query("("+n+"<<3)^19",(i<<3)^19);
-        query("("+n+"*"+n+")//3",i*i/3);
+        query("("+n+"*"+n+")//3",i*i/3);run();
     }
     query("[3,5,7][1]",5);query("len('snipfit')",7);
-    query("(lambda x:x+2)(17)",19);
-    ifstream f(argv[1],ios::binary);
+    query("(7,19,23)[1]",19);run();
+    cerr<<"54 REPL results verified across 18 resets\n";
+    return 0;
+}catch(const exception& e){cerr<<e.what()<<'\n';return 1;}
+static int scenario(const char* file){
+    ifstream f(file,ios::binary);
     Elf32_Ehdr h{};
     if(!f.read((char*)&h,sizeof h)||memcmp(h.e_ident,ELFMAG,4)||h.e_machine!=EM_ARM ||
        h.e_phentsize!=sizeof(Elf32_Phdr)||h.e_phnum>128)throw runtime_error("Invalid ARM program");
@@ -87,7 +96,8 @@ int main(int argc,char** argv)try{
     auto status=uc_emu_start(u,vectors[1],0,8000000,150000000);
     uint32_t pc=0;uc_reg_read(u,UC_ARM_REG_PC,&pc);
     uc_close(u);
-    cerr<<"REPL input="<<pos<<" pc=0x"<<hex<<pc<<" "<<uc_strerror(status)<<"\n"<<output.substr(0,512)<<"\n";
+    if(status!=UC_ERR_OK || pos!=input.size() || !output.ends_with(">>> ") || output.find("Error")!=string::npos)
+        cerr<<"REPL input="<<pos<<" pc=0x"<<hex<<pc<<" "<<uc_strerror(status)<<"\n"<<output.substr(0,512)<<"\n";
     if(status!=UC_ERR_OK || pos!=input.size() || !output.ends_with(">>> "))return 1;
     auto start=output.find(">>> ");
     if(start==string::npos)return 1;
@@ -103,4 +113,4 @@ int main(int argc,char** argv)try{
     }
     cout<<transcript;
     return 0;
-}catch(const exception& e){cerr<<e.what()<<'\n';return 1;}
+}

@@ -184,11 +184,11 @@ struct Result {
     string board,status,log;
     U flash=0,ram=0,package=0;
     bool measured=false;
-    string device="",digest="",reason="",behavior="not run",trace="";
+    string device="",digest="",packageDigest="",reason="",behavior="not run",trace="";
     vector<pair<string,int64_t>> deltas={};
     map<string,U> metrics={};
     bool operator==(const Result& b) const {
-        return behavior==b.behavior && trace==b.trace && device==b.device && board==b.board && status==b.status && flash==b.flash && ram==b.ram && package==b.package;
+        return packageDigest==b.packageDigest && behavior==b.behavior && trace==b.trace && device==b.device && board==b.board && status==b.status && flash==b.flash && ram==b.ram && package==b.package;
     }
 };
 struct Trial {
@@ -315,6 +315,12 @@ struct Solver {
                 regular(dir,profile.image);
                 r.package=fs::file_size(dir/profile.image);
                 check(r.package>0,"Empty package");
+                if(strict){
+                    auto sum=tmp.root/"package.sha256";
+                    check(!run("sha256sum "+quote(dir/profile.image)+" >"+quote(sum)),"Cannot hash packaged image");
+                    r.packageDigest=readFile(sum).substr(0,64);
+                    check(r.packageDigest.size()==64,"Missing package digest");
+                }
             }
             for(auto& n:a.notes) if(n!="No usable symbols") throw runtime_error(n);
             if(id==0){
@@ -472,7 +478,7 @@ struct Solver {
                 first=false;
                 j<<"{\"trial\":"<<i<<",\"mask\":"<<t.mask<<",\"confirm\":"<<(t.confirm?"true":"false")
                  <<",\"board\":"<<json(r.board)<<",\"status\":"<<json(r.status)<<",\"flash\":"<<flash
-                 <<",\"ram\":"<<ram<<",\"image\":"<<pack<<",\"log\":"<<json(r.log)
+                 <<",\"ram\":"<<ram<<",\"image\":"<<pack<<",\"image_sha256\":"<<json(r.packageDigest)<<",\"log\":"<<json(r.log)
                  <<",\"device\":"<<json(r.device)<<",\"sha256\":"<<json(r.digest)<<",\"metrics\":{";
                 bool sep=false;
                 for(auto& [key,v]:r.metrics){
@@ -701,6 +707,7 @@ struct Solver {
         unsigned win=trials[best].mask;
         attempt(win,true);
         if(trials.back().rows!=trials[best].rows) {
+            notes.push_back("Clean repeat differed in size, status, driver flags, device, behavior, or packaged image digest. Check build timestamps and generated metadata.");
             report("UNSTABLE",-1,covered); cout<<"UNSTABLE\n"; return 3;
         }
         if(win){
